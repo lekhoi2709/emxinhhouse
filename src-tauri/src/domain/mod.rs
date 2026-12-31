@@ -24,6 +24,8 @@ pub enum AppError {
     Validation(String),
     #[error("Not found: {0}")]
     NotFound(String),
+    #[error("{0}")]
+    Internal(String),
 }
 
 impl AppError {
@@ -33,6 +35,7 @@ impl AppError {
             Self::Database(_) => "database",
             Self::Validation(_) => "validation",
             Self::NotFound(_) => "not_found",
+            Self::Internal(_) => "internal",
         }
     }
 }

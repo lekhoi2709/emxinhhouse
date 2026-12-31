@@ -10,3 +10,4 @@ pub mod promotions;
 pub mod purchase_orders;
 pub mod sales;
 pub mod storage;
+pub mod updater;

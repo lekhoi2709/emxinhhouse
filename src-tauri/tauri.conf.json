@@ -62,5 +62,16 @@
         "headerImage": "installer/nsis-header.bmp"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI2NzBFNjI1QkYzNTg3M0EKUldRNmh6Vy9KZVp3Smdob3JvTG45V0FiejJZLzVRSmZlc1VrL09SQ3JYaW5ZdUpOZmxkbk4rbU4K",
+      "endpoints": [
+        "https://github.com/lekhoi2709/emxinhhouse/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

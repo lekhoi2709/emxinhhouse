@@ -5,11 +5,13 @@ import {
   Check,
   CheckCircle2,
   Database,
+  Download,
   FolderOpen,
   Keyboard,
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
   RotateCcw,
   Save,
   SlidersHorizontal,
@@ -35,8 +37,16 @@ import {
   restoreBackup,
   setDataRoot,
 } from "./api";
+import {
+  UpdateCheckResult,
+  UpdateProgressEvent,
+  checkForUpdate,
+  getAppVersion,
+  installPendingUpdate,
+  listenUpdateProgress,
+} from "./updaterApi";
 
-type SettingsTab = "appearance" | "defaults" | "storage";
+type SettingsTab = "appearance" | "defaults" | "storage" | "updates";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -139,6 +149,13 @@ export function SettingsModal({
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [appVersion, setAppVersion] = useState<string>("");
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+
   useEffect(() => {
     setSizesDraft(prefs.presetSizes.join(", "));
     setColorsDraft(prefs.presetColors.join(", "));
@@ -152,8 +169,28 @@ export function SettingsModal({
     setMessage(null);
     setError(null);
     setConfirmRestore(null);
+    setUpdateError(null);
     void refreshStorage();
+    void getAppVersion()
+      .then((v) => setAppVersion(v))
+      .catch(() => {});
   }, [open, workspaceConfigured]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void listenUpdateProgress((ev) => {
+      if (active) setUpdateProgress(ev);
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -239,6 +276,34 @@ export function SettingsModal({
     }
   }
 
+  async function handleCheckUpdate() {
+    setUpdateChecking(true);
+    setUpdateError(null);
+    setUpdateProgress(null);
+    try {
+      const res = await checkForUpdate(prefs.includePrereleaseUpdates);
+      setUpdateResult(res);
+      setAppVersion(res.current_version);
+    } catch (err) {
+      setUpdateError(formatError(err));
+    } finally {
+      setUpdateChecking(false);
+    }
+  }
+
+  async function handleInstallUpdate() {
+    setUpdateInstalling(true);
+    setUpdateError(null);
+    setUpdateProgress({ stage: "downloading", downloaded: 0, total: null });
+    try {
+      await installPendingUpdate();
+    } catch (err) {
+      setUpdateError(formatError(err));
+      setUpdateInstalling(false);
+      setUpdateProgress(null);
+    }
+  }
+
   function commitPresets() {
     const sizes = sizesDraft
       .split(",")
@@ -271,6 +336,11 @@ export function SettingsModal({
       id: "storage",
       label: lang === "en" ? "Storage" : "Dữ liệu & Sao lưu",
       icon: Database,
+    },
+    {
+      id: "updates",
+      label: lang === "en" ? "Updates" : "Cập nhật",
+      icon: RefreshCw,
     },
   ];
 
@@ -1011,6 +1081,197 @@ export function SettingsModal({
                       </>
                     )}
                   </>
+                )}
+              </div>
+            )}
+
+            {tab === "updates" && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-subtle/60 px-4 py-3.5">
+                  <div>
+                    <p className="text-[13px] font-medium text-foreground">
+                      emxinh.house{" "}
+                      <span className="ml-1 font-mono text-xs text-muted">
+                        v{appVersion || "—"}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {lang === "en"
+                        ? "Updates install in-place without removing your local database."
+                        : "Cập nhật trực tiếp trong app, giữ nguyên dữ liệu SQLite hiện có."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={updateChecking || updateInstalling}
+                    onClick={() => void handleCheckUpdate()}
+                    className="btn-accent inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${updateChecking ? "animate-spin" : ""}`}
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      {updateChecking
+                        ? lang === "en"
+                          ? "Checking..."
+                          : "Đang kiểm tra..."
+                        : lang === "en"
+                          ? "Check for updates"
+                          : "Kiểm tra cập nhật"}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Channel preference */}
+                <label className="flex cursor-pointer items-start justify-between gap-4 border-b border-border pb-4">
+                  <div>
+                    <p className="text-[13px] font-medium text-foreground">
+                      {lang === "en"
+                        ? "Include pre-release versions (v0.x)"
+                        : "Nhận bản thử nghiệm (Pre-release v0.x)"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {lang === "en"
+                        ? "Recommended while emxinh.house is in active v0.x development."
+                        : "Nên bật trong giai đoạn v0.x để nhận nhanh các bản cập nhật mới."}
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={prefs.includePrereleaseUpdates}
+                    onChange={(e) =>
+                      updatePrefs({ includePrereleaseUpdates: e.target.checked })
+                    }
+                    className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
+                  />
+                </label>
+
+                {updateError && (
+                  <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                    <span>{updateError}</span>
+                  </div>
+                )}
+
+                {updateResult && updateResult.available && (
+                  <div className="space-y-3 rounded-lg border border-accent-soft bg-accent-soft/50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-foreground tabular-nums">
+                          v{updateResult.current_version} → v{updateResult.latest_version}
+                        </span>
+                        {updateResult.is_prerelease && (
+                          <span className="rounded-full border border-amber-300/70 bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                            Pre-release
+                          </span>
+                        )}
+                      </div>
+                      {updateResult.pub_date && (
+                        <span className="text-[11px] tabular-nums text-muted">
+                          {new Date(updateResult.pub_date).toLocaleDateString(
+                            lang === "en" ? "en-US" : "vi-VN"
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    {updateResult.notes && (
+                      <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface p-3 font-sans text-xs leading-relaxed text-subtle">
+                        {updateResult.notes}
+                      </pre>
+                    )}
+
+                    {updateInstalling && updateProgress && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs text-subtle tabular-nums">
+                          <span>
+                            {updateProgress.stage === "installing"
+                              ? lang === "en"
+                                ? "Installing update..."
+                                : "Đang cài đặt..."
+                              : updateProgress.stage === "restarting"
+                                ? lang === "en"
+                                  ? "Restarting app..."
+                                  : "Đang khởi động lại..."
+                                : lang === "en"
+                                  ? "Downloading update..."
+                                  : "Đang tải gói cập nhật..."}
+                          </span>
+                          {updateProgress.total ? (
+                            <span>
+                              {Math.min(
+                                100,
+                                Math.round(
+                                  (updateProgress.downloaded / updateProgress.total) * 100
+                                )
+                              )}
+                              % ({formatBytes(updateProgress.downloaded)} /{" "}
+                              {formatBytes(updateProgress.total)})
+                            </span>
+                          ) : updateProgress.downloaded > 0 ? (
+                            <span>{formatBytes(updateProgress.downloaded)}</span>
+                          ) : null}
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                            style={{
+                              width:
+                                updateProgress.stage !== "downloading"
+                                  ? "100%"
+                                  : updateProgress.total
+                                    ? `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}%`
+                                    : "35%",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={updateInstalling}
+                        onClick={() => void handleInstallUpdate()}
+                        className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+                      >
+                        <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>
+                          {updateInstalling
+                            ? lang === "en"
+                              ? "Updating..."
+                              : "Đang cập nhật..."
+                            : lang === "en"
+                              ? "Update & restart"
+                              : "Cập nhật & khởi động lại"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {updateResult && !updateResult.available && (
+                  <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-subtle/50 px-4 py-3 text-xs text-subtle">
+                    <CheckCircle2
+                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      strokeWidth={1.75}
+                    />
+                    <div className="space-y-0.5">
+                      <p className="font-medium text-foreground">
+                        {lang === "en"
+                          ? `You are on the latest version (v${updateResult.current_version}).`
+                          : `Bạn đang dùng phiên bản mới nhất (v${updateResult.current_version}).`}
+                      </p>
+                      {!updateResult.has_updater_manifest && (
+                        <p className="text-muted">
+                          {lang === "en"
+                            ? "In-app signed updates will appear here starting from the next signed GitHub Release."
+                            : "Các bản cập nhật cài trực tiếp sẽ xuất hiện từ bản GitHub Release có chữ ký tiếp theo."}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             )}

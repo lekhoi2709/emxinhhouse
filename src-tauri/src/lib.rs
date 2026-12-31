@@ -34,6 +34,7 @@ use crate::modules::purchase_orders::{
 };
 use crate::modules::sales::{self, CreateSaleInput, SaleOrderDetail, SalesListResponse};
 use crate::modules::storage::{self, AppConfig, BackupInfo, DataLayout};
+use crate::modules::updater::{self, PendingUpdate, UpdateCheckResult};
 
 struct ActiveWorkspace {
     layout: DataLayout,
@@ -794,9 +795,34 @@ async fn delete_promotion(id: i64, state: State<'_, AppState>) -> Result<(), App
     promotions::delete_promotion(&pool, id).await
 }
 
+// --- App Updates (Tauri v2 Updater) ---
+
+#[tauri::command]
+fn get_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+async fn check_for_update(
+    include_prerelease: bool,
+    app: tauri::AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<UpdateCheckResult, AppError> {
+    updater::check_for_update(&app, &pending, include_prerelease).await
+}
+
+#[tauri::command]
+async fn install_pending_update(
+    app: tauri::AppHandle,
+    pending: State<'_, PendingUpdate>,
+) -> Result<(), AppError> {
+    updater::install_pending_update(&app, &pending).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let config_dir = app
                 .path()
@@ -829,6 +855,7 @@ pub fn run() {
                 suggested_data_root,
                 workspace: RwLock::new(initial_workspace),
             });
+            app.manage(PendingUpdate::default());
 
             Ok(())
         })
@@ -911,6 +938,10 @@ pub fn run() {
             update_promotion,
             toggle_promotion,
             delete_promotion,
+            // App updater
+            get_app_version,
+            check_for_update,
+            install_pending_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
