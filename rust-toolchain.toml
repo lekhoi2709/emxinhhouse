@@ -1,4 +1,4 @@
 [toolchain]
-channel = "1.100.0-aarch64-apple-darwin"
+channel = "stable"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

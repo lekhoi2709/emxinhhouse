@@ -1,15 +1,28 @@
 # Local configuration
 .env
 .env.*
-!.env.example
 
-# Angular
+# Node / Vite
 node_modules/
-.angular/
 dist/
+*.tsbuildinfo
 
-# Rust
+# Rust / Tauri
 target/
+src-tauri/target/
+src-tauri/gen/
 
-# macOS
+# Local app data & SQLite artifacts
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# macOS / OS
 .DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
