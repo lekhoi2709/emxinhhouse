@@ -47,6 +47,21 @@ pub struct PreviewOrder {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreviewTrackingMeta {
+    pub tracking_code: String,
+    pub sub_batch: Option<String>,
+    pub ordered_at: Option<String>,
+    pub received_at: Option<String>,
+    pub description: Option<String>,
+    pub total_weight_g: Option<i64>,
+    pub total_shipping_cny_fen: Option<i64>,
+    pub total_shipping_vnd: Option<i64>,
+    pub first_kg_fee_cny_fen: Option<i64>,
+    pub extra_kg_fee_cny_fen: Option<i64>,
+    pub other_tax_cny_fen: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PreviewBatch {
     pub include: bool,
     pub sheet_name: String,
@@ -56,6 +71,8 @@ pub struct PreviewBatch {
     pub received_at: Option<String>,
     pub description: Option<String>,
     pub tracking_codes: Vec<String>,
+    #[serde(default)]
+    pub tracking_meta: Vec<PreviewTrackingMeta>,
     pub already_exists: bool,
     pub orders: Vec<PreviewOrder>,
     pub warnings: Vec<String>,
@@ -264,6 +281,85 @@ pub async fn preview_xlsx_bytes(
             continue;
         };
         if range.height() < 6 || range.width() < 5 {
+            continue;
+        }
+
+        // Detect Overview sheet (Google Sheet File 2: col 0 = ĐỢT, col 1 = MÃ TRUNG CHUYỂN, col 9 = TỔNG SHOP)
+        let overview_hdr = (0..range.height().min(6)).find(|&r| {
+            let c0 = cell_str(&range, r, 0).to_uppercase();
+            let c1 = cell_str(&range, r, 1).to_uppercase();
+            let c9 = cell_str(&range, r, 9).to_uppercase();
+            c0.contains("ĐỢT") && c1.contains("TRUNG CHUY") && c9.contains("SHOP")
+        });
+
+        if let Some(ov_r) = overview_hdr {
+            // Group rows by main batch number (e.g. "1", "1-1", "1-2" -> batch "ĐỢT 1")
+            let mut by_batch: std::collections::BTreeMap<String, PreviewBatch> =
+                std::collections::BTreeMap::new();
+            for r in (ov_r + 2)..range.height() {
+                let raw_dot = cell_str(&range, r, 0);
+                let tc = cell_str(&range, r, 1);
+                if raw_dot.is_empty() && tc.is_empty() {
+                    continue;
+                }
+                if raw_dot.is_empty() {
+                    continue;
+                }
+                let main_num = raw_dot.split('-').next().unwrap_or(&raw_dot).trim();
+                let batch_code = format!("ĐỢT {main_num}");
+                let sub_batch = if raw_dot.contains('-') {
+                    Some(raw_dot.clone())
+                } else {
+                    None
+                };
+                let desc = cell_str(&range, r, 2);
+                let ordered_at = parse_excel_datetime(&range, r, 3, 4);
+                let received_at = parse_excel_datetime(&range, r, 5, 6);
+                let platform = normalize_platform(&cell_str(&range, r, 8));
+
+                let already_exists = existing_codes.contains(&batch_code.to_lowercase());
+                let entry = by_batch.entry(batch_code.clone()).or_insert_with(|| PreviewBatch {
+                    include: true,
+                    sheet_name: sheet_name.clone(),
+                    batch_code: batch_code.clone(),
+                    platform: platform.clone(),
+                    ordered_at: ordered_at.clone(),
+                    received_at: received_at.clone(),
+                    description: if desc.is_empty() { None } else { Some(desc.clone()) },
+                    tracking_codes: Vec::new(),
+                    tracking_meta: Vec::new(),
+                    already_exists,
+                    orders: Vec::new(),
+                    warnings: if already_exists {
+                        vec!["Đợt đã có — sẽ cập nhật thời gian & mô tả từng kiện trung chuyển.".into()]
+                    } else {
+                        vec!["Từ Bảng tổng hợp (Sheet 2) — sẽ tạo đợt & kiện trung chuyển.".into()]
+                    },
+                });
+
+                if !tc.is_empty() {
+                    if !entry.tracking_codes.contains(&tc) {
+                        entry.tracking_codes.push(tc.clone());
+                    }
+                    entry.tracking_meta.push(PreviewTrackingMeta {
+                        tracking_code: tc,
+                        sub_batch,
+                        ordered_at,
+                        received_at,
+                        description: if desc.is_empty() { None } else { Some(desc) },
+                        total_weight_g: None,
+                        total_shipping_cny_fen: None,
+                        total_shipping_vnd: None,
+                        first_kg_fee_cny_fen: None,
+                        extra_kg_fee_cny_fen: None,
+                        other_tax_cny_fen: None,
+                    });
+                }
+            }
+
+            for (_, b) in by_batch {
+                batches.push(b);
+            }
             continue;
         }
 
@@ -504,6 +600,68 @@ pub async fn preview_xlsx_bytes(
             });
         }
 
+        // Scan bottom rows for 1688 weight shipping summary block (e.g. ĐỢT 2 rows 13-18)
+        let mut weight_meta: Option<PreviewTrackingMeta> = None;
+        if let Some(first_tc) = tracking_codes.first() {
+            let mut total_ship_cny: Option<i64> = None;
+            let mut total_ship_vnd: Option<i64> = None;
+            let mut other_tax: Option<i64> = None;
+            let mut first_kg: Option<i64> = None;
+            let mut extra_kg: Option<i64> = None;
+            let mut total_weight_g: Option<i64> = None;
+
+            for r in data_start..range.height() {
+                for c in 0..range.width().saturating_sub(2) {
+                    let lbl = cell_str(&range, r, c).to_uppercase();
+                    if lbl.contains("TỔNG SHIP") {
+                        let cny = cell_cny_fen(&range, r, c + 1);
+                        let vnd = cell_vnd(&range, r, c + 2);
+                        if cny > 0 {
+                            total_ship_cny = Some(cny);
+                        }
+                        if vnd > 0 {
+                            total_ship_vnd = Some(vnd);
+                        }
+                    } else if lbl.contains("THUẾ") {
+                        let v = cell_cny_fen(&range, r, c + 1);
+                        if v > 0 {
+                            other_tax = Some(v);
+                        }
+                    } else if lbl.contains("CÂN ĐẦU") {
+                        let v = cell_cny_fen(&range, r, c + 1);
+                        if v > 0 {
+                            first_kg = Some(v);
+                        }
+                    } else if lbl.contains("CÂN NẶNG THÊM") {
+                        let v = cell_cny_fen(&range, r, c + 1);
+                        if v > 0 {
+                            extra_kg = Some(v);
+                        }
+                    } else if lbl.contains("TỔNG CÂN")
+                        && let Some(kg) = cell_f64(&range, r, c + 1).filter(|&v| v > 0.0)
+                    {
+                        total_weight_g = Some((kg * 1000.0).round() as i64);
+                    }
+                }
+            }
+
+            if total_ship_cny.is_some() || total_ship_vnd.is_some() || total_weight_g.is_some() {
+                weight_meta = Some(PreviewTrackingMeta {
+                    tracking_code: first_tc.clone(),
+                    sub_batch: None,
+                    ordered_at: ordered_at.clone(),
+                    received_at: received_at.clone(),
+                    description: description.clone(),
+                    total_weight_g,
+                    total_shipping_cny_fen: total_ship_cny,
+                    total_shipping_vnd: total_ship_vnd,
+                    first_kg_fee_cny_fen: first_kg,
+                    extra_kg_fee_cny_fen: extra_kg,
+                    other_tax_cny_fen: other_tax,
+                });
+            }
+        }
+
         if orders.is_empty() {
             continue;
         }
@@ -517,6 +675,7 @@ pub async fn preview_xlsx_bytes(
             received_at,
             description,
             tracking_codes,
+            tracking_meta: weight_meta.into_iter().collect(),
             already_exists,
             orders,
             warnings: batch_warnings,
@@ -567,20 +726,51 @@ pub async fn commit_xlsx_import(
             return Err(AppError::Validation("Mã đợt hàng không được để trống".into()));
         }
 
-        let batch_id = sqlx::query_scalar::<_, i64>(
-            r#"
-            INSERT INTO import_batches (batch_code, platform, ordered_at, received_at, description)
-            VALUES (?, ?, ?, ?, ?)
-            RETURNING id
-            "#,
+        // Upsert batch (supports syncing Sheet 2 overview metadata into an existing batch!)
+        let existing_batch_id: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM import_batches WHERE LOWER(batch_code) = LOWER(?) LIMIT 1",
         )
         .bind(code)
-        .bind(normalize_platform(&b.platform))
-        .bind(b.ordered_at.as_deref())
-        .bind(b.received_at.as_deref())
-        .bind(b.description.as_deref())
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
+
+        let batch_id = match existing_batch_id {
+            Some(id) if b.orders.is_empty() => {
+                sqlx::query(
+                    r#"
+                    UPDATE import_batches
+                    SET ordered_at = COALESCE(?, ordered_at),
+                        received_at = COALESCE(?, received_at),
+                        description = COALESCE(?, description),
+                        updated_at = datetime('now')
+                    WHERE id = ?
+                    "#,
+                )
+                .bind(b.ordered_at.as_deref())
+                .bind(b.received_at.as_deref())
+                .bind(b.description.as_deref())
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                id
+            }
+            _ => {
+                sqlx::query_scalar::<_, i64>(
+                    r#"
+                    INSERT INTO import_batches (batch_code, platform, ordered_at, received_at, description)
+                    VALUES (?, ?, ?, ?, ?)
+                    RETURNING id
+                    "#,
+                )
+                .bind(code)
+                .bind(normalize_platform(&b.platform))
+                .bind(b.ordered_at.as_deref())
+                .bind(b.received_at.as_deref())
+                .bind(b.description.as_deref())
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
 
         batches_imported += 1;
 
@@ -590,13 +780,78 @@ pub async fn commit_xlsx_import(
             if trimmed.is_empty() {
                 continue;
             }
-            let tc_id = sqlx::query_scalar::<_, i64>(
-                "INSERT OR IGNORE INTO batch_tracking_codes (batch_id, tracking_code) VALUES (?, ?) RETURNING id",
+            let meta = b.tracking_meta.iter().find(|m| m.tracking_code.trim() == trimmed);
+            let existing_tc: Option<i64> = sqlx::query_scalar(
+                "SELECT id FROM batch_tracking_codes WHERE batch_id = ? AND tracking_code = ? LIMIT 1",
             )
             .bind(batch_id)
             .bind(trimmed)
             .fetch_optional(&mut *tx)
             .await?;
+
+            let tc_id = match existing_tc {
+                Some(id) => {
+                    if let Some(m) = meta {
+                        sqlx::query(
+                            r#"
+                            UPDATE batch_tracking_codes
+                            SET sub_batch = COALESCE(?, sub_batch),
+                                ordered_at = COALESCE(?, ordered_at),
+                                received_at = COALESCE(?, received_at),
+                                description = COALESCE(?, description),
+                                first_kg_fee_cny_fen = COALESCE(?, first_kg_fee_cny_fen),
+                                extra_kg_fee_cny_fen = COALESCE(?, extra_kg_fee_cny_fen),
+                                other_tax_cny_fen = COALESCE(?, other_tax_cny_fen),
+                                total_weight_g = COALESCE(?, total_weight_g),
+                                total_shipping_cny_fen = COALESCE(?, total_shipping_cny_fen),
+                                total_shipping_vnd = COALESCE(?, total_shipping_vnd)
+                            WHERE id = ?
+                            "#,
+                        )
+                        .bind(m.sub_batch.as_deref())
+                        .bind(m.ordered_at.as_deref())
+                        .bind(m.received_at.as_deref())
+                        .bind(m.description.as_deref())
+                        .bind(m.first_kg_fee_cny_fen)
+                        .bind(m.extra_kg_fee_cny_fen)
+                        .bind(m.other_tax_cny_fen)
+                        .bind(m.total_weight_g)
+                        .bind(m.total_shipping_cny_fen)
+                        .bind(m.total_shipping_vnd)
+                        .bind(id)
+                        .execute(&mut *tx)
+                        .await?;
+                    }
+                    Some(id)
+                }
+                None => {
+                    sqlx::query_scalar::<_, i64>(
+                        r#"
+                        INSERT INTO batch_tracking_codes (
+                            batch_id, tracking_code, sub_batch, ordered_at, received_at, description,
+                            first_kg_fee_cny_fen, extra_kg_fee_cny_fen, other_tax_cny_fen,
+                            total_weight_g, total_shipping_cny_fen, total_shipping_vnd
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        RETURNING id
+                        "#,
+                    )
+                    .bind(batch_id)
+                    .bind(trimmed)
+                    .bind(meta.and_then(|m| m.sub_batch.as_deref()))
+                    .bind(meta.and_then(|m| m.ordered_at.as_deref()))
+                    .bind(meta.and_then(|m| m.received_at.as_deref()))
+                    .bind(meta.and_then(|m| m.description.as_deref()))
+                    .bind(meta.and_then(|m| m.first_kg_fee_cny_fen))
+                    .bind(meta.and_then(|m| m.extra_kg_fee_cny_fen))
+                    .bind(meta.and_then(|m| m.other_tax_cny_fen))
+                    .bind(meta.and_then(|m| m.total_weight_g))
+                    .bind(meta.and_then(|m| m.total_shipping_cny_fen))
+                    .bind(meta.and_then(|m| m.total_shipping_vnd))
+                    .fetch_optional(&mut *tx)
+                    .await?
+                }
+            };
 
             if first_tracking_id.is_none() {
                 first_tracking_id = tc_id;
@@ -832,7 +1087,7 @@ pub async fn export_xlsx(
                 let _ = sheet.write_string_with_format(0, c as u16, *h, &header_fmt);
             }
 
-            let inv = crate::modules::inventory::list_inventory(pool, None, Some("all")).await?;
+            let inv = crate::modules::inventory::list_inventory(pool, None, Some("all"), None).await?;
             for (idx, it) in inv.items.iter().enumerate() {
                 let r = (idx + 1) as u32;
                 let _ = sheet.write_string(r, 0, &it.product_name);

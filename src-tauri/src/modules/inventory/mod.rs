@@ -61,10 +61,12 @@ pub async fn list_inventory(
     pool: &SqlitePool,
     search: Option<&str>,
     stock_filter: Option<&str>,
+    low_stock_threshold: Option<i64>,
 ) -> Result<InventoryResponse, AppError> {
     let trimmed = search.unwrap_or("").trim();
     let pattern = format!("%{trimmed}%");
     let filter = stock_filter.unwrap_or("all").trim().to_lowercase();
+    let low_thresh = low_stock_threshold.unwrap_or(3).max(1);
 
     let rows = sqlx::query_as::<_, InventoryItem>(
         r#"
@@ -93,7 +95,7 @@ pub async fn list_inventory(
         AND (
             ? = 'all'
             OR (? = 'in_stock' AND v.stock_qty > 0)
-            OR (? = 'low_stock' AND v.stock_qty > 0 AND v.stock_qty <= 3)
+            OR (? = 'low_stock' AND v.stock_qty > 0 AND v.stock_qty <= ?)
             OR (? = 'out_of_stock' AND v.stock_qty <= 0)
         )
         ORDER BY v.stock_qty DESC, p.name ASC, v.color ASC, v.size ASC
@@ -107,6 +109,7 @@ pub async fn list_inventory(
     .bind(&filter)
     .bind(&filter)
     .bind(&filter)
+    .bind(low_thresh)
     .bind(&filter)
     .fetch_all(pool)
     .await?;
@@ -121,7 +124,7 @@ pub async fn list_inventory(
         total_value_vnd += item.inventory_value_vnd;
         if item.stock_qty <= 0 {
             out_of_stock_count += 1;
-        } else if item.stock_qty <= 3 {
+        } else if item.stock_qty <= low_thresh {
             low_stock_count += 1;
         }
     }

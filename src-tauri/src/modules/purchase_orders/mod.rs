@@ -1,11 +1,9 @@
-//! Shop purchase orders, discounts/vouchers, exchange rate, cost allocation, and shipping split.
+//! Shop purchase orders, discounts/vouchers, exchange rate, cost allocation, bulk entry, and shipping split.
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
 
-use crate::domain::pricing::{
-    self, ItemCostInput, OrderPricingSummary, WeightAllocation,
-};
+use crate::domain::pricing::{self, ItemCostInput, OrderPricingSummary, WeightAllocation};
 use crate::domain::AppError;
 use crate::modules::{inventory, products};
 
@@ -27,6 +25,8 @@ pub struct PurchaseOrder {
     pub transit_shipping_cny_fen: i64,
     pub transit_shipping_vnd: i64,
     pub weight_g: Option<i64>,
+    pub actual_weight_g: Option<i64>,
+    pub dimensions_cm: Option<String>,
     pub weight_share_bps: Option<i64>,
     pub seller_note: Option<String>,
     pub created_at: String,
@@ -80,6 +80,30 @@ pub struct PurchaseOrderInput {
     pub transit_shipping_cny_fen: Option<i64>,
     pub transit_shipping_vnd: Option<i64>,
     pub weight_g: Option<i64>,
+    pub actual_weight_g: Option<i64>,
+    pub dimensions_cm: Option<String>,
+    pub seller_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkOrderRowInput {
+    pub tracking_code_id: Option<i64>,
+    pub shop_order_code: Option<String>,
+    pub shop_name: Option<String>,
+    pub status: Option<String>,
+    pub paid_vnd: i64,
+    pub payment_fee_vnd: Option<i64>,
+    pub domestic_shipping_cny_fen: Option<i64>,
+    pub transit_shipping_cny_fen: Option<i64>,
+    pub transit_shipping_vnd: Option<i64>,
+    pub voucher_cny_fen: Option<i64>,
+    pub weight_g: Option<i64>,
+    pub product_name: Option<String>,
+    pub color: Option<String>,
+    pub size: Option<String>,
+    pub qty: Option<i64>,
+    pub unit_price_cny_fen: Option<i64>,
+    pub unit_discounted_cny_fen: Option<i64>,
     pub seller_note: Option<String>,
 }
 
@@ -93,10 +117,20 @@ pub struct OrderDiscountInput {
 #[derive(Debug, Clone, Deserialize)]
 pub struct AddOrderItemInput {
     pub order_id: i64,
-    /// Either provide an existing `variant_id`, or provide `product_name` (+ optional color/size)
-    /// to automatically find/create the product and SKU variant.
     pub variant_id: Option<i64>,
     pub product_name: Option<String>,
+    pub color: Option<String>,
+    pub size: Option<String>,
+    pub qty: i64,
+    pub unit_price_cny_fen: i64,
+    pub unit_discounted_cny_fen: Option<i64>,
+    pub item_status: Option<String>,
+    pub quality_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BulkOrderItemInput {
+    pub product_name: String,
     pub color: Option<String>,
     pub size: Option<String>,
     pub qty: i64,
@@ -147,7 +181,8 @@ pub async fn list_orders_by_batch(
             id, batch_id, tracking_code_id, shop_order_code, shop_name, status,
             paid_vnd, payment_fee_vnd, domestic_shipping_cny_fen,
             transit_shipping_cny_fen, transit_shipping_vnd,
-            weight_g, weight_share_bps, seller_note, created_at, updated_at
+            weight_g, actual_weight_g, dimensions_cm, weight_share_bps,
+            seller_note, created_at, updated_at
         FROM purchase_orders
         WHERE batch_id = ?
         ORDER BY id ASC
@@ -167,7 +202,8 @@ pub async fn get_order(pool: &SqlitePool, order_id: i64) -> Result<PurchaseOrder
             id, batch_id, tracking_code_id, shop_order_code, shop_name, status,
             paid_vnd, payment_fee_vnd, domestic_shipping_cny_fen,
             transit_shipping_cny_fen, transit_shipping_vnd,
-            weight_g, weight_share_bps, seller_note, created_at, updated_at
+            weight_g, actual_weight_g, dimensions_cm, weight_share_bps,
+            seller_note, created_at, updated_at
         FROM purchase_orders
         WHERE id = ?
         "#,
@@ -258,9 +294,9 @@ pub async fn create_purchase_order(
             batch_id, tracking_code_id, shop_order_code, shop_name, status,
             paid_vnd, payment_fee_vnd, domestic_shipping_cny_fen,
             transit_shipping_cny_fen, transit_shipping_vnd,
-            weight_g, seller_note
+            weight_g, actual_weight_g, dimensions_cm, seller_note
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         "#,
     )
@@ -275,11 +311,221 @@ pub async fn create_purchase_order(
     .bind(input.transit_shipping_cny_fen.unwrap_or(0))
     .bind(input.transit_shipping_vnd.unwrap_or(0))
     .bind(input.weight_g)
+    .bind(input.actual_weight_g)
+    .bind(input.dimensions_cm.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(input.seller_note)
     .fetch_one(pool)
     .await?;
 
     get_order_detail(pool, id).await
+}
+
+/// Bulk creates multiple shop orders (with optional initial SKU item & voucher) inside one atomic transaction.
+pub async fn bulk_create_purchase_orders(
+    pool: &SqlitePool,
+    batch_id: i64,
+    rows: Vec<BulkOrderRowInput>,
+) -> Result<Vec<PurchaseOrder>, AppError> {
+    if rows.is_empty() {
+        return Err(AppError::Validation("Chưa có dòng đơn hàng nào để lưu".into()));
+    }
+
+    let mut tx = pool.begin().await?;
+    let mut created_ids = Vec::with_capacity(rows.len());
+
+    for row in rows {
+        let status = validate_status(row.status.as_deref().unwrap_or("ordered"))?;
+
+        let order_id = sqlx::query_scalar::<_, i64>(
+            r#"
+            INSERT INTO purchase_orders (
+                batch_id, tracking_code_id, shop_order_code, shop_name, status,
+                paid_vnd, payment_fee_vnd, domestic_shipping_cny_fen,
+                transit_shipping_cny_fen, transit_shipping_vnd,
+                weight_g, seller_note
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            RETURNING id
+            "#,
+        )
+        .bind(batch_id)
+        .bind(row.tracking_code_id)
+        .bind(row.shop_order_code.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .bind(row.shop_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .bind(&status)
+        .bind(row.paid_vnd)
+        .bind(row.payment_fee_vnd.unwrap_or(0))
+        .bind(row.domestic_shipping_cny_fen.unwrap_or(0))
+        .bind(row.transit_shipping_cny_fen.unwrap_or(0))
+        .bind(row.transit_shipping_vnd.unwrap_or(0))
+        .bind(row.weight_g)
+        .bind(row.seller_note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+        .fetch_one(&mut *tx)
+        .await?;
+
+        if let Some(voucher) = row.voucher_cny_fen.filter(|&v| v > 0) {
+            sqlx::query(
+                "INSERT INTO order_discounts (order_id, discount_type, amount_cny_fen, note) VALUES (?, 'voucher', ?, 'Nhập nhanh')",
+            )
+            .bind(order_id)
+            .bind(voucher)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        if let Some(prod_name) = row.product_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let color = row.color.as_deref().unwrap_or("").trim();
+            let size = {
+                let s = row.size.as_deref().unwrap_or("").trim();
+                if s.is_empty() { "Freesize" } else { s }
+            };
+
+            let product_id = match sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM products WHERE LOWER(name) = LOWER(?) LIMIT 1",
+            )
+            .bind(prod_name)
+            .fetch_optional(&mut *tx)
+            .await?
+            {
+                Some(id) => id,
+                None => {
+                    sqlx::query_scalar::<_, i64>(
+                        "INSERT INTO products (name) VALUES (?) RETURNING id",
+                    )
+                    .bind(prod_name)
+                    .fetch_one(&mut *tx)
+                    .await?
+                }
+            };
+
+            let variant_id = match sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM product_variants WHERE product_id = ? AND LOWER(color) = LOWER(?) AND LOWER(size) = LOWER(?) LIMIT 1",
+            )
+            .bind(product_id)
+            .bind(color)
+            .bind(size)
+            .fetch_optional(&mut *tx)
+            .await?
+            {
+                Some(id) => id,
+                None => {
+                    sqlx::query_scalar::<_, i64>(
+                        "INSERT INTO product_variants (product_id, color, size) VALUES (?, ?, ?) RETURNING id",
+                    )
+                    .bind(product_id)
+                    .bind(color)
+                    .bind(size)
+                    .fetch_one(&mut *tx)
+                    .await?
+                }
+            };
+
+            let qty = row.qty.unwrap_or(1).max(1);
+            let unit_orig = row.unit_price_cny_fen.unwrap_or(0);
+            let unit_disc = row.unit_discounted_cny_fen.unwrap_or(unit_orig);
+            let item_status = if status == "cancelled" { "cancelled" } else { "ok" };
+
+            sqlx::query(
+                r#"
+                INSERT INTO purchase_order_items (
+                    order_id, variant_id, qty, unit_price_cny_fen, unit_discounted_cny_fen, item_status
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                "#,
+            )
+            .bind(order_id)
+            .bind(variant_id)
+            .bind(qty)
+            .bind(unit_orig)
+            .bind(unit_disc)
+            .bind(item_status)
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        created_ids.push(order_id);
+    }
+
+    tx.commit().await?;
+
+    for id in &created_ids {
+        let _ = recalculate_order_costs(pool, *id).await?;
+    }
+
+    list_orders_by_batch(pool, batch_id).await
+}
+
+/// Duplicates an existing shop order (including discounts & SKU lines) as a fresh `ordered` draft.
+pub async fn duplicate_purchase_order(
+    pool: &SqlitePool,
+    order_id: i64,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let source = get_order_detail(pool, order_id).await?;
+    let mut tx = pool.begin().await?;
+
+    let new_order_id = sqlx::query_scalar::<_, i64>(
+        r#"
+        INSERT INTO purchase_orders (
+            batch_id, tracking_code_id, shop_order_code, shop_name, status,
+            paid_vnd, payment_fee_vnd, domestic_shipping_cny_fen,
+            transit_shipping_cny_fen, transit_shipping_vnd,
+            weight_g, actual_weight_g, dimensions_cm, seller_note
+        )
+        VALUES (?, ?, ?, ?, 'ordered', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id
+        "#,
+    )
+    .bind(source.order.batch_id)
+    .bind(source.order.tracking_code_id)
+    .bind(source.order.shop_order_code.map(|c| format!("{c}-copy")))
+    .bind(source.order.shop_name)
+    .bind(source.order.paid_vnd)
+    .bind(source.order.payment_fee_vnd)
+    .bind(source.order.domestic_shipping_cny_fen)
+    .bind(source.order.transit_shipping_cny_fen)
+    .bind(source.order.transit_shipping_vnd)
+    .bind(source.order.weight_g)
+    .bind(source.order.actual_weight_g)
+    .bind(source.order.dimensions_cm)
+    .bind(source.order.seller_note)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    for d in &source.discounts {
+        sqlx::query(
+            "INSERT INTO order_discounts (order_id, discount_type, amount_cny_fen, note) VALUES (?, ?, ?, ?)",
+        )
+        .bind(new_order_id)
+        .bind(&d.discount_type)
+        .bind(d.amount_cny_fen)
+        .bind(&d.note)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    for it in &source.items {
+        sqlx::query(
+            r#"
+            INSERT INTO purchase_order_items (
+                order_id, variant_id, qty, unit_price_cny_fen, unit_discounted_cny_fen,
+                item_status, quality_note
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(new_order_id)
+        .bind(it.variant_id)
+        .bind(it.qty)
+        .bind(it.unit_price_cny_fen)
+        .bind(it.unit_discounted_cny_fen)
+        .bind(&it.item_status)
+        .bind(&it.quality_note)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+    recalculate_order_costs(pool, new_order_id).await
 }
 
 pub async fn update_purchase_order(
@@ -302,6 +548,8 @@ pub async fn update_purchase_order(
             transit_shipping_cny_fen = ?,
             transit_shipping_vnd = ?,
             weight_g = ?,
+            actual_weight_g = ?,
+            dimensions_cm = ?,
             seller_note = ?,
             updated_at = datetime('now')
         WHERE id = ?
@@ -317,6 +565,8 @@ pub async fn update_purchase_order(
     .bind(input.transit_shipping_cny_fen.unwrap_or(0))
     .bind(input.transit_shipping_vnd.unwrap_or(0))
     .bind(input.weight_g)
+    .bind(input.actual_weight_g)
+    .bind(input.dimensions_cm.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(input.seller_note)
     .bind(order_id)
     .execute(pool)
@@ -331,7 +581,6 @@ pub async fn update_purchase_order(
 
 pub async fn delete_purchase_order(pool: &SqlitePool, order_id: i64) -> Result<(), AppError> {
     let mut tx = pool.begin().await?;
-    // Reverse any imported stock before deleting the order (fails if already sold).
     inventory::sync_purchase_order_stock(&mut tx, order_id, true).await?;
 
     let res = sqlx::query("DELETE FROM purchase_orders WHERE id = ?")
@@ -350,7 +599,6 @@ pub async fn replace_order_discounts(
     order_id: i64,
     discounts: Vec<OrderDiscountInput>,
 ) -> Result<PurchaseOrderDetail, AppError> {
-    // Ensure order exists first
     let _ = get_order(pool, order_id).await?;
 
     let mut tx = pool.begin().await?;
@@ -441,6 +689,97 @@ pub async fn add_order_item(
     recalculate_order_costs(pool, input.order_id).await
 }
 
+/// Bulk inserts multiple SKU lines (e.g. a Color × Size matrix) into one purchase order
+/// inside a single transaction, then recalculates allocated unit costs & inventory once.
+pub async fn bulk_add_order_items(
+    pool: &SqlitePool,
+    order_id: i64,
+    items: Vec<BulkOrderItemInput>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    if items.is_empty() {
+        return Err(AppError::Validation("Chưa có dòng SKU nào để thêm".into()));
+    }
+    let _ = get_order(pool, order_id).await?;
+
+    let mut tx = pool.begin().await?;
+    for it in items {
+        let name = it.product_name.trim();
+        if name.is_empty() || it.qty <= 0 {
+            continue;
+        }
+        let color = it.color.as_deref().unwrap_or("").trim();
+        let size = {
+            let s = it.size.as_deref().unwrap_or("").trim();
+            if s.is_empty() { "Freesize" } else { s }
+        };
+
+        let product_id = match sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM products WHERE LOWER(name) = LOWER(?) LIMIT 1",
+        )
+        .bind(name)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            Some(id) => id,
+            None => {
+                sqlx::query_scalar::<_, i64>(
+                    "INSERT INTO products (name) VALUES (?) RETURNING id",
+                )
+                .bind(name)
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
+
+        let variant_id = match sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM product_variants WHERE product_id = ? AND LOWER(color) = LOWER(?) AND LOWER(size) = LOWER(?) LIMIT 1",
+        )
+        .bind(product_id)
+        .bind(color)
+        .bind(size)
+        .fetch_optional(&mut *tx)
+        .await?
+        {
+            Some(id) => id,
+            None => {
+                sqlx::query_scalar::<_, i64>(
+                    "INSERT INTO product_variants (product_id, color, size) VALUES (?, ?, ?) RETURNING id",
+                )
+                .bind(product_id)
+                .bind(color)
+                .bind(size)
+                .fetch_one(&mut *tx)
+                .await?
+            }
+        };
+
+        let item_status = validate_item_status(it.item_status.as_deref().unwrap_or("ok"))?;
+        let unit_disc = it.unit_discounted_cny_fen.unwrap_or(it.unit_price_cny_fen);
+
+        sqlx::query(
+            r#"
+            INSERT INTO purchase_order_items (
+                order_id, variant_id, qty, unit_price_cny_fen, unit_discounted_cny_fen,
+                item_status, quality_note
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(order_id)
+        .bind(variant_id)
+        .bind(it.qty)
+        .bind(it.unit_price_cny_fen)
+        .bind(unit_disc)
+        .bind(item_status)
+        .bind(it.quality_note)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    tx.commit().await?;
+    recalculate_order_costs(pool, order_id).await
+}
+
 pub async fn update_order_item(
     pool: &SqlitePool,
     item_id: i64,
@@ -509,7 +848,7 @@ pub async fn delete_order_item(pool: &SqlitePool, item_id: i64) -> Result<Purcha
 }
 
 /// Recomputes and persists allocated original & net VND costs for every SKU line in an order,
-/// and updates `product_variants.last_unit_cost_vnd` for non-cancelled orders.
+/// updates `product_variants.last_unit_cost_vnd`, and synchronizes inventory stock idempotently.
 pub async fn recalculate_order_costs(
     pool: &SqlitePool,
     order_id: i64,
@@ -558,7 +897,6 @@ pub async fn recalculate_order_costs(
             .await?;
         }
     }
-    // Synchronize sellable stock & ledger idempotently with order status ('received' vs others).
     inventory::sync_purchase_order_stock(&mut tx, order_id, false).await?;
     tx.commit().await?;
 
