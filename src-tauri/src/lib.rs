@@ -9,7 +9,20 @@ use sqlx::SqlitePool;
 use tauri::{Manager, State};
 use tokio::sync::RwLock;
 
+use crate::domain::pricing::WeightAllocation;
 use crate::domain::AppError;
+use crate::modules::batches::{
+    self, BatchDetail, BatchSummary, CreateBatchInput, ImportBatch, TrackingCode,
+    TrackingCodeInput, UpdateBatchInput,
+};
+use crate::modules::products::{
+    self, CreateProductInput, CreateVariantInput, Product, ProductVariant, ProductWithVariants,
+    UpdateVariantInput,
+};
+use crate::modules::purchase_orders::{
+    self, AddOrderItemInput, OrderDiscountInput, PurchaseOrder, PurchaseOrderDetail,
+    PurchaseOrderInput, UpdateOrderItemInput,
+};
 use crate::modules::storage::{self, AppConfig, BackupInfo, DataLayout};
 
 struct ActiveWorkspace {
@@ -38,6 +51,14 @@ async fn open_workspace(data_root: PathBuf) -> Result<ActiveWorkspace, AppError>
     let layout = storage::ensure_layout(&data_root)?;
     let pool = db::init_pool(&layout.db_path).await?;
     Ok(ActiveWorkspace { layout, pool })
+}
+
+async fn active_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
+    let guard = state.workspace.read().await;
+    let ws = guard
+        .as_ref()
+        .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+    Ok(ws.pool.clone())
 }
 
 async fn build_status(
@@ -78,6 +99,8 @@ fn ping() -> &'static str {
     "pong"
 }
 
+// --- Storage & Backup commands ---
+
 #[tauri::command]
 async fn get_workspace_status(state: State<'_, AppState>) -> Result<WorkspaceStatus, AppError> {
     build_status(&state, None).await
@@ -98,7 +121,6 @@ async fn set_data_root(
     let root = PathBuf::from(trimmed);
     let new_ws = open_workspace(root.clone()).await?;
 
-    // Save config only after the layout and SQLite database succeed.
     storage::save_config(
         &state.config_dir,
         &AppConfig {
@@ -122,9 +144,9 @@ async fn create_backup(
     state: State<'_, AppState>,
 ) -> Result<BackupInfo, AppError> {
     let guard = state.workspace.read().await;
-    let ws = guard.as_ref().ok_or_else(|| {
-        AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into())
-    })?;
+    let ws = guard
+        .as_ref()
+        .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
 
     storage::create_backup(&ws.pool, &ws.layout, label.as_deref().unwrap_or("manual")).await
 }
@@ -132,9 +154,9 @@ async fn create_backup(
 #[tauri::command]
 async fn list_backups(state: State<'_, AppState>) -> Result<Vec<BackupInfo>, AppError> {
     let guard = state.workspace.read().await;
-    let ws = guard.as_ref().ok_or_else(|| {
-        AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into())
-    })?;
+    let ws = guard
+        .as_ref()
+        .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
 
     storage::list_backups(&ws.layout)
 }
@@ -154,10 +176,8 @@ async fn restore_backup(
     let layout = ws.layout.clone();
     let backup_path = storage::resolve_backup_path(&layout, &filename)?;
 
-    // Always capture a safety backup of the current database before replacing it.
     storage::create_backup(&ws.pool, &layout, "pre-restore").await?;
 
-    // Close the existing pool before swapping inventory.db on disk.
     let old_ws = guard.take().expect("workspace checked above");
     old_ws.pool.close().await;
 
@@ -168,6 +188,219 @@ async fn restore_backup(
     drop(guard);
 
     build_status(&state, None).await
+}
+
+// --- Import batches & tracking codes ---
+
+#[tauri::command]
+async fn list_batches(state: State<'_, AppState>) -> Result<Vec<BatchSummary>, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::list_batches(&pool).await
+}
+
+#[tauri::command]
+async fn get_batch_detail(
+    batch_id: i64,
+    state: State<'_, AppState>,
+) -> Result<BatchDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::get_batch_detail(&pool, batch_id).await
+}
+
+#[tauri::command]
+async fn create_batch(
+    input: CreateBatchInput,
+    state: State<'_, AppState>,
+) -> Result<ImportBatch, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::create_batch(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_batch(
+    batch_id: i64,
+    input: UpdateBatchInput,
+    state: State<'_, AppState>,
+) -> Result<ImportBatch, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::update_batch(&pool, batch_id, input).await
+}
+
+#[tauri::command]
+async fn delete_batch(batch_id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    batches::delete_batch(&pool, batch_id).await
+}
+
+#[tauri::command]
+async fn add_tracking_code(
+    input: TrackingCodeInput,
+    state: State<'_, AppState>,
+) -> Result<TrackingCode, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::add_tracking_code(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_tracking_code(
+    id: i64,
+    input: TrackingCodeInput,
+    state: State<'_, AppState>,
+) -> Result<TrackingCode, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::update_tracking_code(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn delete_tracking_code(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    batches::delete_tracking_code(&pool, id).await
+}
+
+// --- Products & SKU variants ---
+
+#[tauri::command]
+async fn list_products(
+    search: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<ProductWithVariants>, AppError> {
+    let pool = active_pool(&state).await?;
+    products::list_products(&pool, search.as_deref()).await
+}
+
+#[tauri::command]
+async fn create_product(
+    input: CreateProductInput,
+    state: State<'_, AppState>,
+) -> Result<Product, AppError> {
+    let pool = active_pool(&state).await?;
+    products::create_product(&pool, input).await
+}
+
+#[tauri::command]
+async fn create_variant(
+    input: CreateVariantInput,
+    state: State<'_, AppState>,
+) -> Result<ProductVariant, AppError> {
+    let pool = active_pool(&state).await?;
+    products::create_variant(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_variant(
+    id: i64,
+    input: UpdateVariantInput,
+    state: State<'_, AppState>,
+) -> Result<ProductVariant, AppError> {
+    let pool = active_pool(&state).await?;
+    products::update_variant(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn delete_variant(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    products::delete_variant(&pool, id).await
+}
+
+// --- Purchase orders & cost allocation ---
+
+#[tauri::command]
+async fn list_orders_by_batch(
+    batch_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<PurchaseOrder>, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::list_orders_by_batch(&pool, batch_id).await
+}
+
+#[tauri::command]
+async fn get_order_detail(
+    order_id: i64,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::get_order_detail(&pool, order_id).await
+}
+
+#[tauri::command]
+async fn create_purchase_order(
+    input: PurchaseOrderInput,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::create_purchase_order(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_purchase_order(
+    order_id: i64,
+    input: PurchaseOrderInput,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::update_purchase_order(&pool, order_id, input).await
+}
+
+#[tauri::command]
+async fn delete_purchase_order(order_id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::delete_purchase_order(&pool, order_id).await
+}
+
+#[tauri::command]
+async fn replace_order_discounts(
+    order_id: i64,
+    discounts: Vec<OrderDiscountInput>,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::replace_order_discounts(&pool, order_id, discounts).await
+}
+
+#[tauri::command]
+async fn add_order_item(
+    input: AddOrderItemInput,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::add_order_item(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_order_item(
+    item_id: i64,
+    input: UpdateOrderItemInput,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::update_order_item(&pool, item_id, input).await
+}
+
+#[tauri::command]
+async fn delete_order_item(
+    item_id: i64,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::delete_order_item(&pool, item_id).await
+}
+
+#[tauri::command]
+async fn recalculate_order_costs(
+    order_id: i64,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::recalculate_order_costs(&pool, order_id).await
+}
+
+#[tauri::command]
+async fn allocate_tracking_shipping(
+    tracking_code_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<WeightAllocation>, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::allocate_tracking_shipping(&pool, tracking_code_id).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -210,11 +443,39 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             ping,
+            // Storage & backup
             get_workspace_status,
             set_data_root,
             create_backup,
             list_backups,
             restore_backup,
+            // Batches & tracking codes
+            list_batches,
+            get_batch_detail,
+            create_batch,
+            update_batch,
+            delete_batch,
+            add_tracking_code,
+            update_tracking_code,
+            delete_tracking_code,
+            // Products & SKU variants
+            list_products,
+            create_product,
+            create_variant,
+            update_variant,
+            delete_variant,
+            // Purchase orders & cost allocation
+            list_orders_by_batch,
+            get_order_detail,
+            create_purchase_order,
+            update_purchase_order,
+            delete_purchase_order,
+            replace_order_discounts,
+            add_order_item,
+            update_order_item,
+            delete_order_item,
+            recalculate_order_costs,
+            allocate_tracking_shipping,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

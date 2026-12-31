@@ -1,6 +1,8 @@
 //! Shared domain types (money, quantities, errors).
 //! Money must never use floating-point types.
 
+pub mod pricing;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
