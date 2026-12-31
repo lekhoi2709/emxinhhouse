@@ -1,17 +1,22 @@
-# Từ điển thuật ngữ domain — Em Xinh House
+# Domain Glossary — emxinh.house
 
-Tài liệu định nghĩa các khái niệm cốt lõi dùng thống nhất trong code, database, UI và tài liệu dự án.
+Core domain concepts used consistently across the codebase, SQLite schema, UI, and documentation.
 
-| Thuật ngữ (Tiếng Việt) | Tên kỹ thuật | Mô tả |
+| Domain Term | Technical Name | Description |
 | --- | --- | --- |
-| **Đợt hàng (Batch)** | `import_batch` | Một lần đặt/nhập hàng gom từ nền tảng (Taobao, 1688, ...). Có thể tách thành **đợt con** (`sub_batch`, vd: `1-1`, `4-2`, `6-1`) khi các kiện về khác nhau. |
-| **Mã tổng trung chuyển** | `tracking_code` | Mã vận đơn của đơn vị vận chuyển / gom hàng trung chuyển. Một đợt có thể có nhiều mã tracking; với đơn 1688 có thể kèm bảng tính ship theo cân nặng. |
-| **Đơn hàng shop** | `purchase_order` | Một đơn đặt mua cụ thể từ 1 shop trên Taobao/1688 nằm trong một đợt hàng, có mã đơn shop, tiền VND thực trả, phí chuyển đổi ngoại tệ, voucher và phí ship. |
-| **Sản phẩm (Mẫu)** | `product` | Thiết kế/mẫu quần áo chung (vd: `Đầm Rose Muse Dress`, `Quần Teddy Muse Jeans`). |
-| **Biến thể (SKU)** | `product_variant` | Đơn vị quản lý tồn kho nhỏ nhất = **Sản phẩm × Màu × Size** (vd: `Lacey Muse Top — Trắng — Freesize`). Mỗi dòng nhập/xuất gắn vào đúng 1 biến thể. |
-| **Tỷ giá không gồm phí CĐ** | `exchange_rate_base` | `(Tiền thanh toán VND − Phí thanh toán VND) / Tổng đơn CNY`. |
-| **Tỷ giá thực trả** | `exchange_rate_effective` | `Tiền thanh toán VND / Tổng đơn CNY`. |
-| **Giá vốn gốc / sau giảm** | `unit_cost_vnd_original` / `unit_cost_vnd_net` | Chi phí quy đổi VND thực tế của 1 sản phẩm sau khi phân bổ tỷ giá, ship nội địa, ship trung chuyển, phí thanh toán và (với giá vốn sau giảm) trừ voucher/giảm giá. |
-| **Sổ cái biến động kho** | `stock_movement` | Bản ghi bất biến ghi lại mọi lần tăng/giảm tồn kho (`IMPORT`, `CANCEL_ORDER`, `SALE_OFFLINE`, và mở rộng sau này). |
-| **Phiếu bán lẻ offline** | `sales_order` | Giao dịch xuất kho bán lẻ trực tiếp tại shop, lưu snapshot giá vốn tại thời điểm bán để tính doanh thu & lợi nhuận chính xác. |
-| **Thư mục dữ liệu chính** | `data_root` | Thư mục trên máy tính do người dùng chọn, chứa `data/inventory.db`, `backups/`, `attachments/`, `exports/`. |
+| **Import Batch** | `import_batch` | A consolidated sourcing run from a platform (Taobao, 1688, or other). Can be split into **sub-batches** (`sub_batch`, e.g. `1-1`, `4-2`, `6-1`) when parcels arrive separately. |
+| **Transit Tracking Code** | `tracking_code` | Carrier / consolidation tracking code for a transit parcel. One batch may have multiple tracking codes; 1688 shipments can include a weight-tier shipping breakdown. |
+| **Shop Purchase Order** | `purchase_order` | A specific order placed with one seller/shop inside a batch, tracking shop order code, status, actual paid VND, FX conversion fee, vouchers, and domestic/transit shipping. |
+| **Product (Style)** | `product` | A base clothing style or design (e.g. `Rose Muse Dress`, `Teddy Muse Jeans`) with optional category and cover photo. |
+| **Variant (SKU)** | `product_variant` | The smallest inventory unit = **Product × Color × Size** (e.g. `Lacey Muse Top — White — Freesize`). Every stock movement links to a single variant. |
+| **Base Exchange Rate** | `exchange_rate_base` | `(Paid VND − Payment Fee VND) / Net Order Total CNY` (excluding FX conversion fee). |
+| **Effective Exchange Rate** | `exchange_rate_effective` | `Paid VND / Net Order Total CNY` (all-in effective VND per CNY). |
+| **Original / Net Unit Cost** | `unit_cost_vnd_original` / `unit_cost_vnd_net` | Actual landed VND cost per unit after allocating exchange rate, domestic/transit shipping, payment fees, and (for net cost) vouchers/discounts. |
+| **Stock Ledger** | `stock_movement` | Append-only audit log recording every inventory delta (`IMPORT`, `CANCEL_ORDER`, `SALE_OFFLINE`, `RETURN_CUSTOMER`, `SAMPLE_LIVE`, `STOCKTAKE_ADJUST`). |
+| **Offline Retail Sale** | `sales_order` | An in-store retail transaction (`invoice_code`, e.g. `HD-0001`) that atomically deducts stock, links optional customer/promotion, and snapshots unit cost for accurate profit tracking. |
+| **Customer** | `customer` | A saved boutique customer profile (name, phone, social handle, address, size/style notes) linked to sales orders to track order history and total spend. |
+| **Promotion** | `promotion` | A reusable discount rule (percentage or fixed VND off, optional promo code and minimum order threshold) applied during retail checkout. |
+| **Cashflow Entry** | `cashflow_entry` | A financial ledger record (income or expense) created manually or auto-derived from retail sales and purchase orders. |
+| **Custom Formula** | `custom_formula` | A user-defined arithmetic expression (with named variables and helper functions) whose calculated result can be applied directly to SKU prices or order fees. |
+| **Attachment** | `attachment` | An optional locally stored photo or receipt PDF linked to a product, batch, purchase order, or sales order inside `<data_root>/attachments/`. |
+| **Data Root Folder** | `data_root` | The user-selected local folder containing `data/inventory.db`, `backups/`, `attachments/`, and `exports/`. |

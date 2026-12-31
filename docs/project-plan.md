@@ -1,75 +1,69 @@
-# Kế hoạch dự án Em Xinh House
+# Project Plan — emxinh.house
 
-Ngày cập nhật: 31/12/2026.
+Last updated: 2026-12-31.
 
-Trạng thái: **hoàn thành MVP Giai đoạn 1–5** theo kiến trúc Local-first Modular Monolith ([architecture.md](architecture.md)); sẵn sàng nghiệm thu và chạy thử với dữ liệu thực tế của shop.
+Status: **v0.3.x Pre-release** — All MVP Phases 1–5 plus CRM, promotions, attachments, interactive dashboard, and custom theming are implemented; currently in real-world boutique testing ahead of `v1.0.0`.
 
-> Lưu ý: Tài liệu này thay thế hoàn toàn kế hoạch cũ trong repository.
+## 1. Product Goal
 
-## 1. Mục tiêu sản phẩm (MVP)
+Provide a fast, **100% local desktop application** for **macOS** and **Windows** (built with **Tauri v2 + Rust + SQLite + React 19 + TypeScript + TailwindCSS v4**) that enables a personal boutique owner to:
 
-Xây dựng ứng dụng desktop chạy hoàn toàn local trên **macOS** và **Windows** bằng **Tauri v2 + Rust + SQLite + React + TypeScript + TailwindCSS**, giúp chủ shop:
-1. Thay thế việc quản lý nhập hàng thủ công trên Google Sheet (đặc biệt giải quyết lỗi merge ô, gộp nhiều màu/size và tính tay tỷ giá / ship cân nặng / giá vốn).
-2. Tự động theo dõi tồn kho theo từng **mẫu × màu × size (SKU)**.
-3. Thực hiện xuất kho **bán lẻ offline tại shop** nhanh gọn và nắm rõ doanh thu / lợi nhuận thực tế.
-4. Import dữ liệu trực tiếp từ file **Excel / Google Sheet (`.xlsx`)** có bước xem trước & đối chiếu.
-5. Lưu toàn bộ dữ liệu trong **1 thư mục duy nhất trên máy tính**, tự động sao lưu an toàn.
+1. Replace fragile manual Google Sheets for Taobao/1688 purchasing (eliminating merged-cell bugs, multi-variant single-row hacks, and hand-typed exchange rate / weight-shipping / unit-cost formulas).
+2. Automatically maintain accurate stock levels per **Product × Color × Size (SKU)** with a full audit ledger.
+3. Run fast **offline in-store retail sales** with printable invoices, customer profiles, promotions, and real-time profit visibility.
+4. Import historical **Excel / Google Sheets (`.xlsx`)** workbooks safely via a preview-and-mapping flow and export clean `.xlsx` reports.
+5. Keep all business data inside **one portable local folder** with built-in SQLite backups.
 
-## 2. Lộ trình triển khai theo giai đoạn
+## 2. Completed Milestones
 
-### Giai đoạn 1 — Khởi tạo nền tảng Desktop Local
-- Khởi tạo project **Tauri v2** (React + TypeScript + TailwindCSS + Rust).
-- Thiết lập cơ chế chọn/lưu **Thư mục dữ liệu chính** trên máy tính (`data/`, `backups/`, `attachments/`, `exports/`).
-- Tích hợp **SQLite** qua `sqlx` + hệ thống migration tự động chạy khi mở app.
-- Xây dựng module `storage` hỗ trợ tự động backup file `inventory.db` (khi khởi động/đóng app hoặc theo ngày) và khôi phục từ file backup.
-- Cấu hình **Repository layer** và quy ước kiểu dữ liệu tiền tệ (không dùng floating point cho VND/CNY).
+### Phase 1 — Local Desktop Foundation (`v0.1.0`)
+- Scaffolded Tauri v2 + Rust Modular Monolith + React + TypeScript + TailwindCSS v4.
+- Implemented user-selectable `data_root` folder management (`data/`, `backups/`, `attachments/`, `exports/`).
+- Integrated embedded SQLite (`sqlx`) with automatic startup migrations, backup, and restore.
+- Established exact integer currency domain types (`Vnd`, `CnyFen`) and repository helpers.
 
-**Tiêu chí hoàn thành:** Mở app lên trên macOS/Windows tự tạo thư mục dữ liệu, tự tạo DB SQLite, backup & restore hoạt động đúng mà không cần cài đặt gì thêm.
+### Phase 2 — Import Batches, Shop Orders & Landed Costing (`v0.1.0`–`v0.2.0`)
+- Full CRUD for import batches, sub-batches, multiple transit tracking codes, and automatic wait-time calculation.
+- Shop purchase orders with statuses, multi-line vouchers/discounts, FX conversion fees, and domestic/transit shipping.
+- Weight-based transit shipping allocator (1688 first-kg / extra-kg / tax tiers) with exact remainder reconciliation.
+- Bulk order entry grid, bulk SKU matrix grid, and Sheet-2 overview parity.
 
-### Giai đoạn 2 — Quản lý Đợt nhập, Đơn shop & Tính giá vốn
-- Module `batches`: CRUD đợt hàng, đợt con, nhiều mã tổng trung chuyển, tự tính thời gian chờ từ ngày giờ đặt – nhận.
-- Module `purchase_orders`: CRUD đơn theo shop, trạng thái (`Đã đặt`, `Đang trung chuyển`, `Đã nhận`, `Đã hủy`), nhập nhiều voucher/giảm giá cộng tự động, phí thanh toán/chuyển đổi ngoại tệ, ship nội địa.
-- Hỗ trợ bảng tính **phân bổ ship trung chuyển theo cân nặng** (như đơn 1688: kg đầu, kg thêm, thuế & chi phí khác).
-- Module `products` & `purchase_order_items`: tách từng biến thể mẫu × màu × size thành từng dòng độc lập; tự tính **tỷ giá thực** và **giá vốn gốc / giá vốn sau giảm** cho từng sản phẩm (kể cả phần dư làm tròn).
-- Hỗ trợ đính kèm ảnh sản phẩm, bill thanh toán, ghi chú chất lượng hàng hóa.
+### Phase 3 — Inventory Ledger & Offline Retail POS (`v0.1.0`–`v0.3.0`)
+- Automatic transactional stock intake on `received` orders and reversal on cancellation.
+- Split *SKU Inventory* & *Stock Ledger* tabs, profit-margin column, low-stock alerts, and clickable per-SKU history modal.
+- Offline retail POS with fast SKU picker, live cost/profit preview, atomic stock deduction, void/restock workflow, and printable invoices (`HD-0001`).
 
-**Tiêu chí hoàn thành:** Nhập lại thử các tình huống khó trong 6 đợt Google Sheet cũ (Đợt 1 có đơn hủy/2 màu, Đợt 2 có phân bổ ship theo kg, Đợt 6 có nhiều mẫu trong 1 đơn shop) ra đúng số tiền VND/CNY và giá vốn từng cái.
+### Phase 4 — Excel / Google Sheets `.xlsx` Import & Export (`v0.1.0`–`v0.2.0`)
+- Native Rust `.xlsx` reader (`calamine`) supporting both legacy multi-sheet boutique workbooks and standard templates.
+- 3-step import workflow: parse → preview & edit → transactional commit with pre-import auto-backup and duplicate tracking (`import_logs`).
+- Native `.xlsx` exporter (`rust_xlsxwriter`) saving directly to `<data_root>/exports/`.
 
-### Giai đoạn 3 — Kho hàng & Xuất kho bán lẻ offline
-- Tự động tăng tồn kho (`stock_movements` loại `IMPORT`) khi đơn shop được xác nhận `Đã nhận`.
-- Màn hình **Tồn kho**: tìm kiếm/lọc nhanh theo tên sản phẩm, màu, size, shop, đợt nhập; xem giá vốn và số lượng tồn thực tế.
-- Module `sales`: màn hình **Bán lẻ offline tại shop** — thêm nhiều SKU vào 1 phiếu bán, nhập số lượng/giá bán thực tế, tự động trừ tồn kho trong transaction SQLite, lưu snapshot giá vốn để tính doanh thu & lợi nhuận chính xác.
-- Lịch sử phiếu bán và sổ cái nhập/xuất kho theo từng SKU.
+### Phase 5 — UX Polish, Finance, CRM & Packaging (`v0.2.0`–`v0.3.x`)
+- 3-workspace navigation switcher (*Warehouse*, *Products*, *Finance*), fixed-viewport resizable/collapsible sidebar, command palette (`⌘K`), and global keyboard shortcuts.
+- Cashflow ledger and custom formula calculator (directly applying computed outputs to SKU prices or order fees).
+- Customer management, reusable promotions, and optional local photo/receipt attachments (`AttachmentGallery`).
+- Interactive animated profit dashboard with boutique margin health guide and spotlight Coach Marks onboarding.
+- Unified semantic Tailwind v4 color tokens, 6 curated Light/Dark surface palettes, independent Light/Dark custom color pickers, shadcn-style `Input`/`Select`/`DateTimePicker`, and persistent resizable/reorderable table columns.
+- Automated GitHub Actions CI & Release workflows (Node 24 runtimes) producing ad-hoc signed 2× Retina macOS `.dmg` (`diskutil image`) and Windows `.exe` / `.msi` installers.
 
-**Tiêu chí hoàn thành:** Quy trình từ Nhận hàng → Cộng tồn → Bán lẻ offline → Trừ tồn → Xem lãi/lỗ chạy trọn vẹn; không cho phép xuất âm kho ngoài kiểm soát; hủy/đảo thao tác giữ đúng dấu vết.
+## 3. Road to `v1.0.0` (Pre-release Testing & Stabilization)
 
-### Giai đoạn 4 — Import & Export Excel / Google Sheet (`.xlsx`)
-- Đọc file `.xlsx` trực tiếp trong Rust bằng `calamine`.
-- Luồng Import **3 bước**:
-  1. Chọn file `.xlsx` (hỗ trợ cả **template file Google Sheet cũ** nhiều sheet `ĐỢT 1..N` lẫn **template Excel chuẩn** của app).
-  2. **Preview & Mapping:** hiển thị bảng xem trước, cảnh báo các dòng cần kiểm tra (ô merge, nhiều màu/size gộp 1 dòng, comment tay, bảng ship cân nặng, dòng đơn hủy) để chủ shop chỉnh/tách nhanh trước khi lưu.
-  3. **Commit an toàn:** tự tạo 1 bản backup DB trước khi import, lưu `import_logs` chống import trùng, ghi toàn bộ trong transaction.
-- Tính năng **Export `.xlsx`**: xuất danh sách đợt nhập, tồn kho hoặc báo cáo bán lẻ ra thư mục `exports/` để chủ shop dễ lưu trữ/gửi khi cần.
+- Parallel real-world usage alongside existing spreadsheets to validate edge cases and ergonomics.
+- Gather feedback on daily POS speed, import mapping edge cases, and cashflow reporting.
+- Stabilize schema, backup ergonomics, and bilingual copy before cutting the first stable `v1.0.0` release.
 
-**Tiêu chí hoàn thành:** Import được file Google Sheet 6 đợt thực tế vào app không mất dữ liệu và số tổng từng đợt khớp với file gốc.
+## 4. Optional Post-`v1.0.0` Extensions
 
-### Giai đoạn 5 — Hoàn thiện UI, kiểm thử & đóng gói
-- Tối ưu trải nghiệm thao tác nhanh bằng bàn phím cho màn hình nhập đơn và bán lẻ.
-- Kiểm thử tự động (unit test cho công thức tỷ giá / phân bổ ship / giá vốn / làm tròn; integration test với SQLite tạm cho import và transaction kho).
-- Đóng gói bộ cài cho **macOS** (`.dmg`) và **Windows** (`.msi` / `.exe`), có thể tự động hóa build đa nền tảng bằng GitHub Actions.
-- Chạy thử song song với file Google Sheet của chủ shop trước khi chuyển sang dùng app làm công cụ chính.
+- **Local Wi-Fi Companion (LAN):** Embedded optional `axum` HTTP server + QR code pairing for quick mobile stock checks and POS entry on the home Wi-Fi network.
+- **Additional Stock Outflow Flows:** Customer returns/exchanges, livestream/photo samples, and guided stocktake adjustments (already supported in `stock_movements`).
+- **Advanced Analytics:** Monthly revenue/profit trends, slow-moving inventory insights, and supplier/platform performance comparisons.
+- **Tauri v2 Mobile or PostgreSQL/Cloud** if the business grows to multi-location or multi-staff operations.
 
-## 3. Lộ trình mở rộng sau MVP (tùy chọn)
-- **Kết nối điện thoại qua Wi-Fi nhà (LAN):** bật HTTP server nội bộ (`axum`) trong Tauri + quét mã QR để kiểm kho và tạo đơn bán từ điện thoại.
-- **Mở rộng nghiệp vụ xuất kho:** đổi trả hàng, xuất hàng mẫu/chụp ảnh/live, điều chỉnh kiểm kê.
-- **Thống kê & báo cáo nâng cao:** biểu đồ doanh thu/lợi nhuận theo tháng, sản phẩm bán chạy, tồn đọng lâu ngày, so sánh hiệu suất giữa các shop Taobao/1688.
-- **Tauri v2 Mobile hoặc PostgreSQL/Cloud** nếu shop mở rộng quy mô lớn hơn.
+## 5. Key Risks & Mitigations
 
-## 4. Rủi ro chính & cách giảm thiểu
-
-| Rủi ro | Cách xử lý |
+| Risk | Mitigation |
 | --- | --- |
-| Dữ liệu Google Sheet cũ không đồng nhất (merge ô, comment tay, công thức đặc thù) | Bắt buộc có bước **Preview & Mapping** để người dùng rà soát và chỉnh tay trước khi commit; luôn auto-backup DB trước khi import. |
-| Sai lệch tiền do làm tròn VND/CNY | Không dùng float; lưu số nguyên/decimal và phân bổ phần dư để tổng các dòng luôn khớp đúng tổng đơn/tổng kiện. |
-| Mất dữ liệu do chỉ lưu local | Auto-backup định kỳ vào `backups/`, nhắc chủ shop định kỳ copy thư mục dữ liệu chính sang USB/Drive cá nhân. |
-| Đóng gói khác OS (macOS / Windows) | Thiết lập CI (GitHub Actions) build thử cả `.dmg` và `.msi`/`.exe` sớm từ Giai đoạn 1–2. |
+| Inconsistent legacy spreadsheets (merged cells, inline notes, custom formulas) | Mandatory 3-step Preview & Mapping screen before commit, plus automatic pre-import SQLite backup. |
+| Rounding drift in VND/CNY allocations | Strictly integer money types (`i64`) with deterministic remainder distribution across lines. |
+| Local-only data loss | Built-in SQLite backups in `<data_root>/backups/` and single-folder design for effortless USB/cloud copying. |
+| Cross-OS packaging regressions | Automated GitHub Actions CI + multi-platform macOS/Windows release pipeline. |

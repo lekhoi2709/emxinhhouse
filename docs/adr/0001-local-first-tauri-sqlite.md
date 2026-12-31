@@ -1,28 +1,28 @@
-# ADR 0001: Local-first Desktop App với Tauri v2, Rust, React và SQLite
+# ADR 0001: Local-first Desktop App with Tauri v2, Rust, React, and SQLite
 
-- **Trạng thái:** Accepted
-- **Ngày:** 31/12/2026
+- **Status:** Accepted
+- **Date:** 2026-12-31
 
-## Bối cảnh
+## Context
 
-Em Xinh House là shop kinh doanh quần áo cá nhân tại gia, hiện quản lý đơn nhập hàng bằng Google Sheet thủ công. Chủ shop cần một ứng dụng chạy **hoàn toàn local**, mở lên là dùng được ngay trên **macOS** và **Windows**, dữ liệu (database, ảnh, bill, file export, backup) nằm gọn trong một thư mục trên máy tính người dùng.
+**emxinh.house** is a personal at-home fashion boutique that previously tracked import orders manually in Google Sheets. The shop owner needs a **100% local desktop application** that opens and runs immediately on both **macOS** and **Windows**, storing all data (database, photos, receipts, exports, and backups) inside a single user-selected folder on the computer.
 
-## Quyết định
+## Decision
 
-1. **Desktop shell & backend:** Dùng **Tauri v2** + **Rust** theo kiến trúc **Modular Monolith** (1 binary duy nhất, không dùng microservices).
-2. **Frontend:** Dùng **React + TypeScript + Vite + TailwindCSS**.
-3. **Database:** Dùng **SQLite** thông qua `sqlx`, lưu tại `<data_root>/data/inventory.db`, tách tầng Repository để dễ đổi backend DB nếu mở rộng sau này.
-4. **File & Backup:** Lưu toàn bộ dữ liệu nghiệp vụ trong một thư mục `data_root` do người dùng chọn (`data/`, `backups/`, `attachments/`, `exports/`). Tự động backup `.db` trước khi import lớn và theo định kỳ.
-5. **Tiền tệ:** Không dùng floating point (`f32`/`f64`) cho tiền tệ; lưu VND bằng số nguyên đồng (`i64`) và CNY bằng đơn vị `fen` (`i64`, 1 CNY = 100 fen) hoặc decimal chính xác.
+1. **Desktop Shell & Backend:** Use **Tauri v2** + **Rust** structured as a **Modular Monolith** (single native binary, no microservices).
+2. **Frontend:** Use **React + TypeScript + Vite + TailwindCSS**.
+3. **Database:** Use embedded **SQLite** via `sqlx`, stored at `<data_root>/data/inventory.db`, kept behind repository helpers so the storage adapter can be swapped later if needed.
+4. **Files & Backups:** Store all business data inside a user-chosen `data_root` directory (`data/`, `backups/`, `attachments/`, `exports/`), with automatic SQLite backups before major imports and on demand.
+5. **Monetary Precision:** Never use floating-point types (`f32`/`f64`) for currency; represent VND as integer đồng (`i64`) and CNY as integer `fen` (`i64`, 1 CNY = 100 fen) with explicit rounding and remainder allocation.
 
-## Lý do chọn SQLite thay vì PostgreSQL
+## Why SQLite Instead of PostgreSQL
 
-- **Zero-setup:** Không cần cài PostgreSQL server, Docker hay cấu hình service/port/password trên máy chủ shop.
-- **Dễ sao lưu & di chuyển:** Một file `.db` duy nhất, copy cả thư mục là xong backup.
-- **Hiệu năng:** Nhanh và đủ lớn cho quy mô shop cá nhân.
+- **Zero-setup:** No PostgreSQL server installation, Docker runtime, background daemon, ports, or credentials to configure on a personal laptop.
+- **Portable backups:** A single `.db` file inside one folder makes backing up or moving machines a simple folder copy.
+- **Local performance:** Sub-millisecond local reads/writes and full ACID transactions are more than sufficient for a personal boutique.
 
-## Hệ quả & hướng mở rộng
+## Consequences & Evolution Paths
 
-- Mở rộng cho **điện thoại trong mạng Wi-Fi nhà (LAN):** có thể bật thêm HTTP server nhỏ (`axum`) nhúng trong Tauri backend khi người dùng bật tùy chọn kết nối LAN.
-- Mở rộng **mobile app độc lập:** Tauri v2 hỗ trợ build iOS/Android từ cùng codebase React + Rust.
-- Mở rộng **multi-user/cloud:** thay adapter tầng Repository sang PostgreSQL khi thực sự cần ghi đồng thời từ nhiều thiết bị qua internet.
+- **Home Wi-Fi (LAN) phone access:** An optional embedded HTTP server (`axum`) can be enabled inside the Tauri backend to serve phones on the local network against the same SQLite database.
+- **Standalone mobile app:** Tauri v2 supports compiling iOS and Android targets from the same React + Rust codebase.
+- **Multi-user / Cloud scaling:** If simultaneous remote writes across multiple devices are ever required, only the repository layer needs a PostgreSQL adapter — domain modules remain unchanged.
