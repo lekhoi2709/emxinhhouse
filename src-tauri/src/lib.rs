@@ -12,9 +12,11 @@ use tokio::sync::RwLock;
 use crate::domain::pricing::WeightAllocation;
 use crate::domain::AppError;
 use crate::modules::batches::{
-    self, BatchDetail, BatchSummary, CreateBatchInput, ImportBatch, TrackingCode,
-    TrackingCodeInput, UpdateBatchInput,
+    self, BatchDetail, BatchOverviewRow, BatchSummary, CreateBatchInput, ImportBatch,
+    TrackingCode, TrackingCodeInput, UpdateBatchInput,
 };
+use crate::modules::cashflow::{self, CashflowEntry, CashflowResponse, CreateCashflowInput};
+use crate::modules::formulas::{self, ApplyFormulaResultInput, CustomFormula, SaveFormulaInput};
 use crate::modules::imports::{
     self, CommitImportInput, ExportResult, ImportCommitResult, ImportLog, ImportPreview,
 };
@@ -24,8 +26,8 @@ use crate::modules::products::{
     UpdateVariantInput,
 };
 use crate::modules::purchase_orders::{
-    self, AddOrderItemInput, OrderDiscountInput, PurchaseOrder, PurchaseOrderDetail,
-    PurchaseOrderInput, UpdateOrderItemInput,
+    self, AddOrderItemInput, BulkOrderItemInput, BulkOrderRowInput, OrderDiscountInput,
+    PurchaseOrder, PurchaseOrderDetail, PurchaseOrderInput, UpdateOrderItemInput,
 };
 use crate::modules::sales::{self, CreateSaleInput, SaleOrderDetail, SalesListResponse};
 use crate::modules::storage::{self, AppConfig, BackupInfo, DataLayout};
@@ -208,6 +210,14 @@ async fn list_batches(state: State<'_, AppState>) -> Result<Vec<BatchSummary>, A
 }
 
 #[tauri::command]
+async fn list_batch_overview(
+    state: State<'_, AppState>,
+) -> Result<Vec<BatchOverviewRow>, AppError> {
+    let pool = active_pool(&state).await?;
+    batches::list_batch_overview(&pool).await
+}
+
+#[tauri::command]
 async fn get_batch_detail(
     batch_id: i64,
     state: State<'_, AppState>,
@@ -341,6 +351,25 @@ async fn create_purchase_order(
 }
 
 #[tauri::command]
+async fn bulk_create_purchase_orders(
+    batch_id: i64,
+    rows: Vec<BulkOrderRowInput>,
+    state: State<'_, AppState>,
+) -> Result<Vec<PurchaseOrder>, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::bulk_create_purchase_orders(&pool, batch_id, rows).await
+}
+
+#[tauri::command]
+async fn duplicate_purchase_order(
+    order_id: i64,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::duplicate_purchase_order(&pool, order_id).await
+}
+
+#[tauri::command]
 async fn update_purchase_order(
     order_id: i64,
     input: PurchaseOrderInput,
@@ -373,6 +402,16 @@ async fn add_order_item(
 ) -> Result<PurchaseOrderDetail, AppError> {
     let pool = active_pool(&state).await?;
     purchase_orders::add_order_item(&pool, input).await
+}
+
+#[tauri::command]
+async fn bulk_add_order_items(
+    order_id: i64,
+    items: Vec<BulkOrderItemInput>,
+    state: State<'_, AppState>,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    purchase_orders::bulk_add_order_items(&pool, order_id, items).await
 }
 
 #[tauri::command]
@@ -418,10 +457,17 @@ async fn allocate_tracking_shipping(
 async fn list_inventory(
     search: Option<String>,
     stock_filter: Option<String>,
+    low_stock_threshold: Option<i64>,
     state: State<'_, AppState>,
 ) -> Result<InventoryResponse, AppError> {
     let pool = active_pool(&state).await?;
-    inventory::list_inventory(&pool, search.as_deref(), stock_filter.as_deref()).await
+    inventory::list_inventory(
+        &pool,
+        search.as_deref(),
+        stock_filter.as_deref(),
+        low_stock_threshold,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -522,6 +568,75 @@ async fn export_xlsx(
     imports::export_xlsx(&pool, &layout, &kind).await
 }
 
+// --- Cashflow management (Quản lý thu chi) ---
+
+#[tauri::command]
+async fn list_cashflow(
+    entry_type_filter: Option<String>,
+    source_filter: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<CashflowResponse, AppError> {
+    let pool = active_pool(&state).await?;
+    cashflow::list_cashflow(&pool, entry_type_filter.as_deref(), source_filter.as_deref()).await
+}
+
+#[tauri::command]
+async fn create_cashflow_entry(
+    input: CreateCashflowInput,
+    state: State<'_, AppState>,
+) -> Result<CashflowEntry, AppError> {
+    let pool = active_pool(&state).await?;
+    cashflow::create_cashflow_entry(&pool, input).await
+}
+
+#[tauri::command]
+async fn delete_cashflow_entry(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    cashflow::delete_cashflow_entry(&pool, id).await
+}
+
+// --- Custom Formulas & Calculator ---
+
+#[tauri::command]
+async fn list_formulas(state: State<'_, AppState>) -> Result<Vec<CustomFormula>, AppError> {
+    let pool = active_pool(&state).await?;
+    formulas::list_formulas(&pool).await
+}
+
+#[tauri::command]
+async fn create_formula(
+    input: SaveFormulaInput,
+    state: State<'_, AppState>,
+) -> Result<CustomFormula, AppError> {
+    let pool = active_pool(&state).await?;
+    formulas::create_formula(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_formula(
+    id: i64,
+    input: SaveFormulaInput,
+    state: State<'_, AppState>,
+) -> Result<CustomFormula, AppError> {
+    let pool = active_pool(&state).await?;
+    formulas::update_formula(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn delete_formula(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    formulas::delete_formula(&pool, id).await
+}
+
+#[tauri::command]
+async fn apply_formula_result(
+    input: ApplyFormulaResultInput,
+    state: State<'_, AppState>,
+) -> Result<usize, AppError> {
+    let pool = active_pool(&state).await?;
+    formulas::apply_formula_result(&pool, input).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -570,6 +685,7 @@ pub fn run() {
             restore_backup,
             // Batches & tracking codes
             list_batches,
+            list_batch_overview,
             get_batch_detail,
             create_batch,
             update_batch,
@@ -587,10 +703,13 @@ pub fn run() {
             list_orders_by_batch,
             get_order_detail,
             create_purchase_order,
+            bulk_create_purchase_orders,
+            duplicate_purchase_order,
             update_purchase_order,
             delete_purchase_order,
             replace_order_discounts,
             add_order_item,
+            bulk_add_order_items,
             update_order_item,
             delete_order_item,
             recalculate_order_costs,
@@ -608,6 +727,16 @@ pub fn run() {
             commit_xlsx_import,
             list_import_logs,
             export_xlsx,
+            // Cashflow
+            list_cashflow,
+            create_cashflow_entry,
+            delete_cashflow_entry,
+            // Custom formulas & calculator
+            list_formulas,
+            create_formula,
+            update_formula,
+            delete_formula,
+            apply_formula_result,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
