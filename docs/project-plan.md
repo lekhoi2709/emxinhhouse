@@ -1,125 +1,75 @@
 # Kế hoạch dự án Em Xinh House
 
-Ngày ghi nhận: 22/11/2026.
+Ngày cập nhật: 31/12/2026.
 
-Trạng thái: kế hoạch đề xuất, chưa ước lượng lịch hoặc xác nhận mốc phát hành. Không có tính năng nào được tuyên bố đã triển khai.
+Trạng thái: **kế hoạch mới đã được phê duyệt** theo kiến trúc Local-first Modular Monolith ([architecture.md](architecture.md)).
 
-Kiến trúc và bối cảnh: [architecture.md](architecture.md).
+> Lưu ý: Tài liệu này thay thế hoàn toàn kế hoạch cũ trong repository.
 
-## 1. Mục tiêu nghiệm thu
+## 1. Mục tiêu sản phẩm (MVP)
 
-Hỗ trợ online và offline với số liệu tiền/hàng chính xác theo quy tắc đã duyệt, đối soát được và khôi phục được. Web, desktop và iPhone sử dụng chung backend và dữ liệu. Không lấy mục tiêu học Rust làm tiêu chí cắt giảm chất lượng.
+Xây dựng ứng dụng desktop chạy hoàn toàn local trên **macOS** và **Windows** bằng **Tauri v2 + Rust + SQLite + React + TypeScript + TailwindCSS**, giúp chủ shop:
+1. Thay thế việc quản lý nhập hàng thủ công trên Google Sheet (đặc biệt giải quyết lỗi merge ô, gộp nhiều màu/size và tính tay tỷ giá / ship cân nặng / giá vốn).
+2. Tự động theo dõi tồn kho theo từng **mẫu × màu × size (SKU)**.
+3. Thực hiện xuất kho **bán lẻ offline tại shop** nhanh gọn và nắm rõ doanh thu / lợi nhuận thực tế.
+4. Import dữ liệu trực tiếp từ file **Excel / Google Sheet (`.xlsx`)** có bước xem trước & đối chiếu.
+5. Lưu toàn bộ dữ liệu trong **1 thư mục duy nhất trên máy tính**, tự động sao lưu an toàn.
 
-## 2. Các mốc và phụ thuộc
+## 2. Lộ trình triển khai theo giai đoạn
 
-### Mốc 1 — Đặc tả và số liệu chuẩn
+### Giai đoạn 1 — Khởi tạo nền tảng Desktop Local
+- Khởi tạo project **Tauri v2** (React + TypeScript + TailwindCSS + Rust).
+- Thiết lập cơ chế chọn/lưu **Thư mục dữ liệu chính** trên máy tính (`data/`, `backups/`, `attachments/`, `exports/`).
+- Tích hợp **SQLite** qua `sqlx` + hệ thống migration tự động chạy khi mở app.
+- Xây dựng module `storage` hỗ trợ tự động backup file `inventory.db` (khi khởi động/đóng app hoặc theo ngày) và khôi phục từ file backup.
+- Cấu hình **Repository layer** và quy ước kiểu dữ liệu tiền tệ (không dùng floating point cho VND/CNY).
 
-- Xác nhận phạm vi, giả định, thuật ngữ, vai trò và các trạng thái.
-- Mô tả nhập dự trữ, mua theo đơn đặt trước, nhận hàng, online/offline, đổi trả và tiền sàn.
-- Chốt tiền tệ/làm tròn, phân bổ chi phí, giá vốn, thời điểm chốt và điều chỉnh.
-- Thu thập đơn mua, thanh toán, phí vận chuyển và báo cáo sàn mẫu đã che dữ liệu nhạy cảm.
-- Lập tình huống có số tồn, tiền, công nợ và trạng thái cuối được tính độc lập.
-- Xác minh điều kiện đặt trước Shopee; xác định phần việc pháp lý cần người có chuyên môn xử lý.
+**Tiêu chí hoàn thành:** Mở app lên trên macOS/Windows tự tạo thư mục dữ liệu, tự tạo DB SQLite, backup & restore hoạt động đúng mà không cần cài đặt gì thêm.
 
-Điều kiện qua mốc: chủ dự án duyệt quy tắc và kết quả mẫu; các điểm chưa rõ được ghi thành quyết định mở, không ngầm giả định.
+### Giai đoạn 2 — Quản lý Đợt nhập, Đơn shop & Tính giá vốn
+- Module `batches`: CRUD đợt hàng, đợt con, nhiều mã tổng trung chuyển, tự tính thời gian chờ từ ngày giờ đặt – nhận.
+- Module `purchase_orders`: CRUD đơn theo shop, trạng thái (`Đã đặt`, `Đang trung chuyển`, `Đã nhận`, `Đã hủy`), nhập nhiều voucher/giảm giá cộng tự động, phí thanh toán/chuyển đổi ngoại tệ, ship nội địa.
+- Hỗ trợ bảng tính **phân bổ ship trung chuyển theo cân nặng** (như đơn 1688: kg đầu, kg thêm, thuế & chi phí khác).
+- Module `products` & `purchase_order_items`: tách từng biến thể mẫu × màu × size thành từng dòng độc lập; tự tính **tỷ giá thực** và **giá vốn gốc / giá vốn sau giảm** cho từng sản phẩm (kể cả phần dư làm tròn).
+- Hỗ trợ đính kèm ảnh sản phẩm, bill thanh toán, ghi chú chất lượng hàng hóa.
 
-### Mốc 2 — Nền tảng, mua và kho
+**Tiêu chí hoàn thành:** Nhập lại thử các tình huống khó trong 6 đợt Google Sheet cũ (Đợt 1 có đơn hủy/2 màu, Đợt 2 có phân bổ ship theo kg, Đợt 6 có nhiều mẫu trong 1 đơn shop) ra đúng số tiền VND/CNY và giá vốn từng cái.
 
-Phụ thuộc mốc 1 cho phần tương ứng.
+### Giai đoạn 3 — Kho hàng & Xuất kho bán lẻ offline
+- Tự động tăng tồn kho (`stock_movements` loại `IMPORT`) khi đơn shop được xác nhận `Đã nhận`.
+- Màn hình **Tồn kho**: tìm kiếm/lọc nhanh theo tên sản phẩm, màu, size, shop, đợt nhập; xem giá vốn và số lượng tồn thực tế.
+- Module `sales`: màn hình **Bán lẻ offline tại shop** — thêm nhiều SKU vào 1 phiếu bán, nhập số lượng/giá bán thực tế, tự động trừ tồn kho trong transaction SQLite, lưu snapshot giá vốn để tính doanh thu & lợi nhuận chính xác.
+- Lịch sử phiếu bán và sổ cái nhập/xuất kho theo từng SKU.
 
-- Backend, database migration, xác thực, phân quyền cơ bản và lịch sử thao tác.
-- Sản phẩm/biến thể, nhà cung cấp, đơn mua, khoản thanh toán, nhận hàng và chứng từ kho.
-- Giữ hàng, phân bổ và điều chỉnh kiểm kê có kiểm soát.
+**Tiêu chí hoàn thành:** Quy trình từ Nhận hàng → Cộng tồn → Bán lẻ offline → Trừ tồn → Xem lãi/lỗ chạy trọn vẹn; không cho phép xuất âm kho ngoài kiểm soát; hủy/đảo thao tác giữ đúng dấu vết.
 
-Điều kiện qua mốc: nhập đủ/thiếu/sai/lỗi, nhận nhiều lần, hủy và kiểm kê đều có kết quả đúng; không tăng tồn chỉ vì đã trả tiền; không tạo trùng khi thử lại.
+### Giai đoạn 4 — Import & Export Excel / Google Sheet (`.xlsx`)
+- Đọc file `.xlsx` trực tiếp trong Rust bằng `calamine`.
+- Luồng Import **3 bước**:
+  1. Chọn file `.xlsx` (hỗ trợ cả **template file Google Sheet cũ** nhiều sheet `ĐỢT 1..N` lẫn **template Excel chuẩn** của app).
+  2. **Preview & Mapping:** hiển thị bảng xem trước, cảnh báo các dòng cần kiểm tra (ô merge, nhiều màu/size gộp 1 dòng, comment tay, bảng ship cân nặng, dòng đơn hủy) để chủ shop chỉnh/tách nhanh trước khi lưu.
+  3. **Commit an toàn:** tự tạo 1 bản backup DB trước khi import, lưu `import_logs` chống import trùng, ghi toàn bộ trong transaction.
+- Tính năng **Export `.xlsx`**: xuất danh sách đợt nhập, tồn kho hoặc báo cáo bán lẻ ra thư mục `exports/` để chủ shop dễ lưu trữ/gửi khi cần.
 
-### Mốc 3 — Bán online và offline
+**Tiêu chí hoàn thành:** Import được file Google Sheet 6 đợt thực tế vào app không mất dữ liệu và số tổng từng đợt khớp với file gốc.
 
-Phụ thuộc mốc 2.
+### Giai đoạn 5 — Hoàn thiện UI, kiểm thử & đóng gói
+- Tối ưu trải nghiệm thao tác nhanh bằng bàn phím cho màn hình nhập đơn và bán lẻ.
+- Kiểm thử tự động (unit test cho công thức tỷ giá / phân bổ ship / giá vốn / làm tròn; integration test với SQLite tạm cho import và transaction kho).
+- Đóng gói bộ cài cho **macOS** (`.dmg`) và **Windows** (`.msi` / `.exe`), có thể tự động hóa build đa nền tảng bằng GitHub Actions.
+- Chạy thử song song với file Google Sheet của chủ shop trước khi chuyển sang dùng app làm công cụ chính.
 
-- Bán tại nhà: tiền mặt/chuyển khoản/kết hợp, giảm giá, tiền thối và xuất kho.
-- Đơn Shopee nhập thủ công, hàng sẵn/đặt trước, nhu cầu mua và phân bổ nguồn đáp ứng.
-- Theo dõi hạn giao, hủy, nhận hàng trả, đổi hàng và hoàn tiền riêng biệt.
-- Không tự động thay đổi đơn mua khi khách hủy đơn bán.
+## 3. Lộ trình mở rộng sau MVP (tùy chọn)
+- **Kết nối điện thoại qua Wi-Fi nhà (LAN):** bật HTTP server nội bộ (`axum`) trong Tauri + quét mã QR để kiểm kho và tạo đơn bán từ điện thoại.
+- **Mở rộng nghiệp vụ xuất kho:** đổi trả hàng, xuất hàng mẫu/chụp ảnh/live, điều chỉnh kiểm kê.
+- **Thống kê & báo cáo nâng cao:** biểu đồ doanh thu/lợi nhuận theo tháng, sản phẩm bán chạy, tồn đọng lâu ngày, so sánh hiệu suất giữa các shop Taobao/1688.
+- **Tauri v2 Mobile hoặc PostgreSQL/Cloud** nếu shop mở rộng quy mô lớn hơn.
 
-Điều kiện qua mốc: không dùng trùng tồn hoặc lượng phân bổ; xử lý đồng thời đúng; đổi/trả một phần truy được giao dịch gốc. Cả online và offline đều phải có kiểm thử.
+## 4. Rủi ro chính & cách giảm thiểu
 
-### Mốc 4 — Chi phí, tiền và báo cáo
-
-Phụ thuộc dữ liệu và quy tắc của các mốc 1–3.
-
-- Ngoại tệ, khoản thẻ tạm/chính thức, phí ship trả trước và điều chỉnh/hoàn tiền.
-- Phân bổ chi phí, giá vốn tạm/chốt và tác động của điều chỉnh tới báo cáo.
-- Thu/chi, chốt tiền, phí/khấu trừ, quyết toán sàn và tiền ngân hàng.
-- Báo cáo doanh thu, tồn, giá vốn và chênh lệch; truy ngược tới nguồn.
-
-Điều kiện qua mốc: tổng phân bổ khớp chi phí; số liệu đối chiếu khớp chứng từ; không dùng tiền sàn chuyển về làm doanh thu; không ghi trùng phí.
-
-### Mốc 5 — Web, desktop và iPhone
-
-Thử nghiệm khả năng build/phân phối iPhone sớm; hoàn thiện sau các luồng lõi.
-
-- Angular responsive và đóng gói Tauri.
-- Kiểm tra bàn phím, điều hướng, thao tác trên iPhone và các chức năng thiết bị thực sự cần.
-- Trạng thái đang gửi, thành công, thất bại và chưa xác định; tra cứu kết quả an toàn khi kết nối gián đoạn.
-
-Điều kiện qua mốc: chạy trên thiết bị thật; không tạo trùng giao dịch khi bấm lại, mở lại app hoặc mất mạng.
-
-### Mốc 6 — Chạy thử và sẵn sàng vận hành
-
-Phụ thuộc mốc 2–5 và các nghĩa vụ cần hoàn tất trước hoạt động thực tế.
-
-- Chọn môi trường, cấu hình bí mật, HTTPS, giám sát và backup.
-- Chốt quy trình khi lỗi mạng, sai dữ liệu, restore và cập nhật phiên bản.
-- Đối chiếu song song với chứng từ, báo cáo sàn, tiền và kiểm kê thực tế.
-- Thử khôi phục; xác nhận mức mất dữ liệu/thời gian phục hồi chấp nhận được.
-
-Điều kiện qua mốc: bộ nghiệm thu được duyệt; chênh lệch được giải thích và xử lý; không còn lỗi nghiêm trọng ảnh hưởng tiền/hàng; có người chịu trách nhiệm vận hành. Chỉ khi đó mới quyết định dùng app làm nguồn dữ liệu chính.
-
-### Mốc 7 — Import và tích hợp sàn
-
-Có thể khảo sát sớm; triển khai theo quyết định phạm vi và điều kiện tài khoản.
-
-- Import từ file thật, preview lỗi và chống nhập trùng.
-- Xác minh API, quyền tài khoản, xác thực, giới hạn và khả năng đồng bộ đơn/tồn.
-- Xử lý dữ liệu trễ, lặp, thiếu, trạng thái không đúng thứ tự và đối soát sau đồng bộ.
-- TikTok Shop được triển khai theo ưu tiên được xác nhận sau.
-
-Điều kiện qua mốc: nhập lại không tăng số liệu; lỗi một phần được báo và phục hồi; đối soát được với nguồn sàn. Nếu tự đồng bộ Shopee bắt buộc ở bản đầu, chuyển phần việc này thành phụ thuộc của mốc 6 và lập lại lịch.
-
-## 3. Bộ tình huống bắt buộc
-
-| Nhóm | Tình huống cần có kết quả chuẩn |
+| Rủi ro | Cách xử lý |
 | --- | --- |
-| Nhập hàng | Đủ, thiếu, sai mẫu, lỗi, nhận nhiều lần |
-| Chi phí | Gộp/tách đơn và kiện, nhiều loại hàng, làm tròn và điều chỉnh |
-| Thanh toán mua | VISA/Alipay, tạm/chính thức, phí đã bao gồm, hoàn tiền |
-| Bán offline | Tiền mặt, chuyển khoản, kết hợp, giảm giá, tiền thối |
-| Đặt trước | Nhiều đơn gom mua, nhận thiếu, phân bổ một phần, khách hủy sau khi đã mua |
-| Hậu mãi | Đổi size, trả một phần, hoàn tiền không trả hàng, hàng trả bị lỗi |
-| Quyết toán | Phí/thuế theo báo cáo, điều chỉnh muộn, số dư sàn và tiền ngân hàng |
-| Đồng thời | Hai người dùng lượng tồn cuối, sửa cùng chứng từ |
-| Thử lại | Request lặp, mất phản hồi sau commit, import cùng file nhiều lần |
-| Vận hành | Lỗi giao dịch giữa chừng, lỗi mạng, restore backup và kiểm tra số liệu |
-
-Test được viết theo Given–When–Then; tên test theo quy ước repository. Ưu tiên kiểm thử nghiệp vụ và integration với PostgreSQL cho transaction/ràng buộc; kiểm thử đầu cuối cho luồng quan trọng. Có một vòng review độc lập và sửa lỗi cho phần triển khai không đơn giản trước nghiệm thu.
-
-## 4. Thông tin còn cần để lập lịch
-
-1. Ngày dự kiến bắt đầu bán và thời điểm cần ứng dụng.
-2. Số người đồng thời, số SKU mẫu–màu–size và số đơn/ngày ba tháng đầu.
-3. Tự đồng bộ Shopee có bắt buộc trong lần phát hành đầu không.
-
-Chưa hứa lịch trước khi biết ba thông tin này và xác minh các phụ thuộc bên ngoài.
-
-## 5. Rủi ro và cách kiểm soát
-
-- Hạn Shopee không phù hợp thời gian nhập: kiểm tra trên tài khoản thực trước nhận đơn; lưu hạn từng đơn.
-- Chưa tích hợp tồn sàn: quy trình phân bổ/cập nhật thủ công, đối soát định kỳ; không tuyên bố tự ngăn mọi đơn vượt tồn trên sàn.
-- Thiếu phí hoặc chưa kiểm nhận: hiển thị giá vốn tạm, không báo lãi đã chốt.
-- Free tier không đạt yêu cầu: đo và đánh giá; thu hẹp triển khai hoặc xin quyết định ngân sách, không bỏ bảo vệ dữ liệu.
-- Chưa xác minh pháp lý: tách khảo sát/hoàn tất thủ tục khỏi tính năng phần mềm; app không thay thế tư vấn hay chứng từ hợp lệ.
-
-## 6. Bước thực hiện tiếp theo
-
-Xác nhận ba thông tin lập lịch, sau đó thực hiện mốc 1 bằng một bộ ví dụ số liệu xuyên suốt từ mua hàng đến bán, đổi trả và quyết toán. Chưa scaffold ứng dụng trước khi quy tắc lõi đủ rõ.
+| Dữ liệu Google Sheet cũ không đồng nhất (merge ô, comment tay, công thức đặc thù) | Bắt buộc có bước **Preview & Mapping** để người dùng rà soát và chỉnh tay trước khi commit; luôn auto-backup DB trước khi import. |
+| Sai lệch tiền do làm tròn VND/CNY | Không dùng float; lưu số nguyên/decimal và phân bổ phần dư để tổng các dòng luôn khớp đúng tổng đơn/tổng kiện. |
+| Mất dữ liệu do chỉ lưu local | Auto-backup định kỳ vào `backups/`, nhắc chủ shop định kỳ copy thư mục dữ liệu chính sang USB/Drive cá nhân. |
+| Đóng gói khác OS (macOS / Windows) | Thiết lập CI (GitHub Actions) build thử cả `.dmg` và `.msi`/`.exe` sớm từ Giai đoạn 1–2. |
