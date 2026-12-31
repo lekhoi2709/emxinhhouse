@@ -1,9 +1,12 @@
+pub mod attachments;
 pub mod batches;
 pub mod cashflow;
+pub mod customers;
 pub mod formulas;
 pub mod imports;
 pub mod inventory;
 pub mod products;
+pub mod promotions;
 pub mod purchase_orders;
 pub mod sales;
 pub mod storage;

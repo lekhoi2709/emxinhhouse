@@ -11,11 +11,13 @@ use tokio::sync::RwLock;
 
 use crate::domain::pricing::WeightAllocation;
 use crate::domain::AppError;
+use crate::modules::attachments::{self, AttachmentRecord, UploadAttachmentInput};
 use crate::modules::batches::{
     self, BatchDetail, BatchOverviewRow, BatchSummary, CreateBatchInput, ImportBatch,
     TrackingCode, TrackingCodeInput, UpdateBatchInput,
 };
 use crate::modules::cashflow::{self, CashflowEntry, CashflowResponse, CreateCashflowInput};
+use crate::modules::customers::{self, CustomerSummary, SaveCustomerInput};
 use crate::modules::formulas::{self, ApplyFormulaResultInput, CustomFormula, SaveFormulaInput};
 use crate::modules::imports::{
     self, CommitImportInput, ExportResult, ImportCommitResult, ImportLog, ImportPreview,
@@ -25,6 +27,7 @@ use crate::modules::products::{
     self, CreateProductInput, CreateVariantInput, Product, ProductVariant, ProductWithVariants,
     UpdateVariantInput,
 };
+use crate::modules::promotions::{self, Promotion, SavePromotionInput};
 use crate::modules::purchase_orders::{
     self, AddOrderItemInput, BulkOrderItemInput, BulkOrderRowInput, OrderDiscountInput,
     PurchaseOrder, PurchaseOrderDetail, PurchaseOrderInput, UpdateOrderItemInput,
@@ -637,6 +640,160 @@ async fn apply_formula_result(
     formulas::apply_formula_result(&pool, input).await
 }
 
+// --- Attachments (optional product photos & receipts/bills) ---
+
+#[tauri::command]
+async fn list_attachments(
+    entity_type: String,
+    entity_id: i64,
+    state: State<'_, AppState>,
+) -> Result<Vec<AttachmentRecord>, AppError> {
+    let pool = active_pool(&state).await?;
+    attachments::list_attachments(&pool, &entity_type, entity_id).await
+}
+
+#[tauri::command]
+async fn upload_attachment(
+    input: UploadAttachmentInput,
+    state: State<'_, AppState>,
+) -> Result<AttachmentRecord, AppError> {
+    let (pool, layout) = {
+        let guard = state.workspace.read().await;
+        let ws = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+        (ws.pool.clone(), ws.layout.clone())
+    };
+    attachments::upload_attachment(&pool, &layout, input).await
+}
+
+#[tauri::command]
+async fn read_attachment_data_url(
+    attachment_id: i64,
+    state: State<'_, AppState>,
+) -> Result<String, AppError> {
+    let (pool, layout) = {
+        let guard = state.workspace.read().await;
+        let ws = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+        (ws.pool.clone(), ws.layout.clone())
+    };
+    attachments::read_attachment_data_url(&pool, &layout, attachment_id).await
+}
+
+#[tauri::command]
+async fn read_relative_image_data_url(
+    relative_path: String,
+    state: State<'_, AppState>,
+) -> Result<String, AppError> {
+    let layout = {
+        let guard = state.workspace.read().await;
+        let ws = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+        ws.layout.clone()
+    };
+    attachments::read_relative_image_data_url(&layout, &relative_path)
+}
+
+#[tauri::command]
+async fn delete_attachment(
+    attachment_id: i64,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    let (pool, layout) = {
+        let guard = state.workspace.read().await;
+        let ws = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+        (ws.pool.clone(), ws.layout.clone())
+    };
+    attachments::delete_attachment(&pool, &layout, attachment_id).await
+}
+
+// --- Customers ---
+
+#[tauri::command]
+async fn list_customers(
+    search: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<CustomerSummary>, AppError> {
+    let pool = active_pool(&state).await?;
+    customers::list_customers(&pool, search.as_deref()).await
+}
+
+#[tauri::command]
+async fn create_customer(
+    input: SaveCustomerInput,
+    state: State<'_, AppState>,
+) -> Result<CustomerSummary, AppError> {
+    let pool = active_pool(&state).await?;
+    customers::create_customer(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_customer(
+    id: i64,
+    input: SaveCustomerInput,
+    state: State<'_, AppState>,
+) -> Result<CustomerSummary, AppError> {
+    let pool = active_pool(&state).await?;
+    customers::update_customer(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn delete_customer(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    customers::delete_customer(&pool, id).await
+}
+
+// --- Promotions ---
+
+#[tauri::command]
+async fn list_promotions(
+    active_only: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Promotion>, AppError> {
+    let pool = active_pool(&state).await?;
+    promotions::list_promotions(&pool, active_only.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn create_promotion(
+    input: SavePromotionInput,
+    state: State<'_, AppState>,
+) -> Result<Promotion, AppError> {
+    let pool = active_pool(&state).await?;
+    promotions::create_promotion(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_promotion(
+    id: i64,
+    input: SavePromotionInput,
+    state: State<'_, AppState>,
+) -> Result<Promotion, AppError> {
+    let pool = active_pool(&state).await?;
+    promotions::update_promotion(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn toggle_promotion(
+    id: i64,
+    active: bool,
+    state: State<'_, AppState>,
+) -> Result<Promotion, AppError> {
+    let pool = active_pool(&state).await?;
+    promotions::toggle_promotion(&pool, id, active).await
+}
+
+#[tauri::command]
+async fn delete_promotion(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    promotions::delete_promotion(&pool, id).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -737,6 +894,23 @@ pub fn run() {
             update_formula,
             delete_formula,
             apply_formula_result,
+            // Attachments
+            list_attachments,
+            upload_attachment,
+            read_attachment_data_url,
+            read_relative_image_data_url,
+            delete_attachment,
+            // Customers
+            list_customers,
+            create_customer,
+            update_customer,
+            delete_customer,
+            // Promotions
+            list_promotions,
+            create_promotion,
+            update_promotion,
+            toggle_promotion,
+            delete_promotion,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

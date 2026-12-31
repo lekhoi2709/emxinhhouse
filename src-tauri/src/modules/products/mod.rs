@@ -11,6 +11,7 @@ pub struct Product {
     pub name: String,
     pub category: Option<String>,
     pub description: Option<String>,
+    pub cover_image_path: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -70,7 +71,7 @@ pub async fn list_products(
     let pattern = format!("%{}%", search.unwrap_or("").trim());
     let products = sqlx::query_as::<_, Product>(
         r#"
-        SELECT id, name, category, description, created_at, updated_at
+        SELECT id, name, category, description, cover_image_path, created_at, updated_at
         FROM products
         WHERE name LIKE ?
         ORDER BY name ASC, id DESC
@@ -127,7 +128,7 @@ pub async fn create_product(
     .await?;
 
     sqlx::query_as::<_, Product>(
-        "SELECT id, name, category, description, created_at, updated_at FROM products WHERE id = ?",
+        "SELECT id, name, category, description, cover_image_path, created_at, updated_at FROM products WHERE id = ?",
     )
     .bind(id)
     .fetch_one(pool)

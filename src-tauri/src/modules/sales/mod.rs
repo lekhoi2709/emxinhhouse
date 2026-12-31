@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
 
 use crate::domain::AppError;
+use crate::modules::promotions;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct SaleItemInput {
@@ -19,6 +20,9 @@ pub struct SaleItemInput {
 pub struct CreateSaleInput {
     pub sold_at: Option<String>,
     pub discount_vnd: Option<i64>,
+    pub customer_id: Option<i64>,
+    pub promotion_id: Option<i64>,
+    pub payment_method: Option<String>,
     pub note: Option<String>,
     pub items: Vec<SaleItemInput>,
 }
@@ -26,9 +30,16 @@ pub struct CreateSaleInput {
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct SaleOrderSummary {
     pub id: i64,
+    pub invoice_code: Option<String>,
     pub sold_at: String,
     pub total_vnd: i64,
     pub discount_vnd: i64,
+    pub payment_method: String,
+    pub customer_id: Option<i64>,
+    pub customer_name: Option<String>,
+    pub customer_phone: Option<String>,
+    pub promotion_id: Option<i64>,
+    pub promotion_name: Option<String>,
     pub note: Option<String>,
     pub status: String,
     pub item_count: i64,
@@ -115,13 +126,30 @@ pub async fn create_sale(
     let subtotal_vnd = i64::try_from(subtotal_i128)
         .map_err(|_| AppError::Validation("Tổng tiền đơn hàng vượt giới hạn cho phép".into()))?;
 
-    if discount_vnd > subtotal_vnd {
-        return Err(AppError::Validation(
-            "Giảm giá không được lớn hơn tổng tiền hàng".into(),
-        ));
-    }
+    // Compute promotion discount if promotion_id is supplied and combine with manual discount
+    let promo_discount_vnd = if let Some(pid) = input.promotion_id {
+        let promo = promotions::get_promotion(pool, pid).await?;
+        promotions::compute_discount_vnd(&promo, subtotal_vnd)
+    } else {
+        0
+    };
 
-    let total_vnd = subtotal_vnd - discount_vnd;
+    let effective_discount_vnd = (discount_vnd + promo_discount_vnd).min(subtotal_vnd);
+    let total_vnd = subtotal_vnd - effective_discount_vnd;
+
+    let payment_method = match input
+        .payment_method
+        .as_deref()
+        .unwrap_or("cash")
+        .trim()
+        .to_lowercase()
+        .as_str()
+    {
+        "transfer" => "transfer",
+        "card" => "card",
+        "other" => "other",
+        _ => "cash",
+    };
 
     let mut tx = pool.begin().await?;
 
@@ -175,31 +203,49 @@ pub async fn create_sale(
     let sales_order_id = if let Some(ts) = sold_at {
         sqlx::query_scalar::<_, i64>(
             r#"
-            INSERT INTO sales_orders (sold_at, total_vnd, discount_vnd, note, status)
-            VALUES (?, ?, ?, ?, 'completed')
+            INSERT INTO sales_orders (
+                sold_at, total_vnd, discount_vnd, customer_id, promotion_id, payment_method, note, status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'completed')
             RETURNING id
             "#,
         )
         .bind(ts)
         .bind(total_vnd)
-        .bind(discount_vnd)
+        .bind(effective_discount_vnd)
+        .bind(input.customer_id)
+        .bind(input.promotion_id)
+        .bind(payment_method)
         .bind(input.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
         .fetch_one(&mut *tx)
         .await?
     } else {
         sqlx::query_scalar::<_, i64>(
             r#"
-            INSERT INTO sales_orders (total_vnd, discount_vnd, note, status)
-            VALUES (?, ?, ?, 'completed')
+            INSERT INTO sales_orders (
+                total_vnd, discount_vnd, customer_id, promotion_id, payment_method, note, status
+            )
+            VALUES (?, ?, ?, ?, ?, ?, 'completed')
             RETURNING id
             "#,
         )
         .bind(total_vnd)
-        .bind(discount_vnd)
+        .bind(effective_discount_vnd)
+        .bind(input.customer_id)
+        .bind(input.promotion_id)
+        .bind(payment_method)
         .bind(input.note.as_deref().map(str::trim).filter(|s| !s.is_empty()))
         .fetch_one(&mut *tx)
         .await?
     };
+
+    // Assign human-readable invoice code (e.g. HD-0001)
+    let invoice_code = format!("HD-{sales_order_id:04}");
+    sqlx::query("UPDATE sales_orders SET invoice_code = ? WHERE id = ?")
+        .bind(&invoice_code)
+        .bind(sales_order_id)
+        .execute(&mut *tx)
+        .await?;
 
     for it in &input.items {
         let unit_cost = cost_snapshots.get(&it.variant_id).copied().unwrap_or(0);
@@ -329,9 +375,16 @@ pub async fn list_sales(
         r#"
         SELECT
             so.id,
+            COALESCE(so.invoice_code, printf('HD-%04d', so.id)) AS invoice_code,
             so.sold_at,
             so.total_vnd,
             so.discount_vnd,
+            COALESCE(so.payment_method, 'cash') AS payment_method,
+            so.customer_id,
+            c.name AS customer_name,
+            c.phone AS customer_phone,
+            so.promotion_id,
+            pr.name AS promotion_name,
             so.note,
             so.status,
             COUNT(soi.id) AS item_count,
@@ -341,6 +394,8 @@ pub async fn list_sales(
             so.created_at
         FROM sales_orders so
         LEFT JOIN sales_order_items soi ON soi.sales_order_id = so.id
+        LEFT JOIN customers c ON c.id = so.customer_id
+        LEFT JOIN promotions pr ON pr.id = so.promotion_id
         WHERE (? = 'all' OR so.status = ?)
         GROUP BY so.id
         ORDER BY so.sold_at DESC, so.id DESC
@@ -387,9 +442,16 @@ pub async fn get_sale_detail(
         r#"
         SELECT
             so.id,
+            COALESCE(so.invoice_code, printf('HD-%04d', so.id)) AS invoice_code,
             so.sold_at,
             so.total_vnd,
             so.discount_vnd,
+            COALESCE(so.payment_method, 'cash') AS payment_method,
+            so.customer_id,
+            c.name AS customer_name,
+            c.phone AS customer_phone,
+            so.promotion_id,
+            pr.name AS promotion_name,
             so.note,
             so.status,
             COUNT(soi.id) AS item_count,
@@ -399,6 +461,8 @@ pub async fn get_sale_detail(
             so.created_at
         FROM sales_orders so
         LEFT JOIN sales_order_items soi ON soi.sales_order_id = so.id
+        LEFT JOIN customers c ON c.id = so.customer_id
+        LEFT JOIN promotions pr ON pr.id = so.promotion_id
         WHERE so.id = ?
         GROUP BY so.id
         "#,
