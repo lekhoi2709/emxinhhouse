@@ -230,13 +230,25 @@ pub async fn update_batch(
 }
 
 pub async fn delete_batch(pool: &SqlitePool, batch_id: i64) -> Result<(), AppError> {
+    let mut tx = pool.begin().await?;
+    let order_ids: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM purchase_orders WHERE batch_id = ?")
+            .bind(batch_id)
+            .fetch_all(&mut *tx)
+            .await?;
+
+    for order_id in order_ids {
+        crate::modules::inventory::sync_purchase_order_stock(&mut tx, order_id, true).await?;
+    }
+
     let res = sqlx::query("DELETE FROM import_batches WHERE id = ?")
         .bind(batch_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("Không tìm thấy đợt hàng #{batch_id}")));
     }
+    tx.commit().await?;
     Ok(())
 }
 

@@ -7,7 +7,7 @@ use crate::domain::pricing::{
     self, ItemCostInput, OrderPricingSummary, WeightAllocation,
 };
 use crate::domain::AppError;
-use crate::modules::products;
+use crate::modules::{inventory, products};
 
 const VALID_STATUSES: [&str; 4] = ["ordered", "in_transit", "received", "cancelled"];
 const VALID_DISCOUNT_TYPES: [&str; 3] = ["voucher", "shipping", "other"];
@@ -330,13 +330,18 @@ pub async fn update_purchase_order(
 }
 
 pub async fn delete_purchase_order(pool: &SqlitePool, order_id: i64) -> Result<(), AppError> {
+    let mut tx = pool.begin().await?;
+    // Reverse any imported stock before deleting the order (fails if already sold).
+    inventory::sync_purchase_order_stock(&mut tx, order_id, true).await?;
+
     let res = sqlx::query("DELETE FROM purchase_orders WHERE id = ?")
         .bind(order_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     if res.rows_affected() == 0 {
         return Err(AppError::NotFound(format!("Không tìm thấy đơn shop #{order_id}")));
     }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -553,6 +558,8 @@ pub async fn recalculate_order_costs(
             .await?;
         }
     }
+    // Synchronize sellable stock & ledger idempotently with order status ('received' vs others).
+    inventory::sync_purchase_order_stock(&mut tx, order_id, false).await?;
     tx.commit().await?;
 
     get_order_detail(pool, order_id).await

@@ -15,6 +15,7 @@ use crate::modules::batches::{
     self, BatchDetail, BatchSummary, CreateBatchInput, ImportBatch, TrackingCode,
     TrackingCodeInput, UpdateBatchInput,
 };
+use crate::modules::inventory::{self, InventoryResponse, StockMovementView};
 use crate::modules::products::{
     self, CreateProductInput, CreateVariantInput, Product, ProductVariant, ProductWithVariants,
     UpdateVariantInput,
@@ -23,6 +24,7 @@ use crate::modules::purchase_orders::{
     self, AddOrderItemInput, OrderDiscountInput, PurchaseOrder, PurchaseOrderDetail,
     PurchaseOrderInput, UpdateOrderItemInput,
 };
+use crate::modules::sales::{self, CreateSaleInput, SaleOrderDetail, SalesListResponse};
 use crate::modules::storage::{self, AppConfig, BackupInfo, DataLayout};
 
 struct ActiveWorkspace {
@@ -403,6 +405,68 @@ async fn allocate_tracking_shipping(
     purchase_orders::allocate_tracking_shipping(&pool, tracking_code_id).await
 }
 
+// --- Inventory & stock ledger ---
+
+#[tauri::command]
+async fn list_inventory(
+    search: Option<String>,
+    stock_filter: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<InventoryResponse, AppError> {
+    let pool = active_pool(&state).await?;
+    inventory::list_inventory(&pool, search.as_deref(), stock_filter.as_deref()).await
+}
+
+#[tauri::command]
+async fn list_stock_movements(
+    variant_id: Option<i64>,
+    limit: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<Vec<StockMovementView>, AppError> {
+    let pool = active_pool(&state).await?;
+    inventory::list_stock_movements(&pool, variant_id, limit).await
+}
+
+// --- Offline retail sales ---
+
+#[tauri::command]
+async fn create_sale(
+    input: CreateSaleInput,
+    state: State<'_, AppState>,
+) -> Result<SaleOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    sales::create_sale(&pool, input).await
+}
+
+#[tauri::command]
+async fn void_sale(
+    sales_order_id: i64,
+    reason_note: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<SaleOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    sales::void_sale(&pool, sales_order_id, reason_note.as_deref()).await
+}
+
+#[tauri::command]
+async fn list_sales(
+    status_filter: Option<String>,
+    limit: Option<i64>,
+    state: State<'_, AppState>,
+) -> Result<SalesListResponse, AppError> {
+    let pool = active_pool(&state).await?;
+    sales::list_sales(&pool, status_filter.as_deref(), limit).await
+}
+
+#[tauri::command]
+async fn get_sale_detail(
+    sales_order_id: i64,
+    state: State<'_, AppState>,
+) -> Result<SaleOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    sales::get_sale_detail(&pool, sales_order_id).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -476,6 +540,14 @@ pub fn run() {
             delete_order_item,
             recalculate_order_costs,
             allocate_tracking_shipping,
+            // Inventory & ledger
+            list_inventory,
+            list_stock_movements,
+            // Offline retail sales
+            create_sale,
+            void_sale,
+            list_sales,
+            get_sale_detail,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
