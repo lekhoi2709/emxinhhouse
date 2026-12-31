@@ -195,14 +195,14 @@ export function SettingsModal({
   useEffect(() => {
     if (!open) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && workspaceConfigured) {
+      if (e.key === "Escape") {
         e.preventDefault();
         onClose();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, workspaceConfigured, onClose]);
+  }, [open, onClose]);
 
   async function refreshStorage() {
     setLoading(true);
@@ -430,7 +430,7 @@ export function SettingsModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
-      onMouseDown={() => workspaceConfigured && onClose()}
+      onMouseDown={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={t.nav.settings}
@@ -508,16 +508,14 @@ export function SettingsModal({
                 ? t.settings.firstTimeTitle
                 : activeTabMeta.label}
             </h3>
-            {workspaceConfigured && (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={lang === "en" ? "Close settings" : "Đóng cài đặt"}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
-              >
-                <X className="h-4 w-4" strokeWidth={1.75} />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={lang === "en" ? "Close settings" : "Đóng cài đặt"}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            >
+              <X className="h-4 w-4" strokeWidth={1.75} />
+            </button>
           </header>
 
           <div className="flex-1 overflow-y-auto px-6 py-5">

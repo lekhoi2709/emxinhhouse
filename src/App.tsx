@@ -152,7 +152,7 @@ export default function App() {
         e.preventDefault();
         setPaletteOpen(false);
         setShortcutsOpen(false);
-        setSettingsOpen((v) => (workspaceReady ? !v : true));
+        setSettingsOpen((v) => !v);
         return;
       }
 
@@ -179,7 +179,7 @@ export default function App() {
           setShortcutsOpen(false);
           return;
         }
-        if (settingsOpen && workspaceReady) {
+        if (settingsOpen) {
           setSettingsOpen(false);
           return;
         }
