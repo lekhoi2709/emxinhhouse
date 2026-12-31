@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import { Select } from "@/components/ui/Select";
 import { BatchSummary, listBatches } from "@/features/batches/api";
 import {
   applyFormulaResult,
@@ -489,10 +490,10 @@ export function CalculatorView() {
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-[#1f1d1b] dark:text-[#f5f2ee]">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
             {lang === "en" ? "Calculator & Custom Formulas" : "Máy tính & Công thức tuỳ biến"}
           </h2>
-          <p className="mt-0.5 text-sm text-[#6f6861] dark:text-[#9c948b]">
+          <p className="mt-0.5 text-sm text-muted">
             {lang === "en"
               ? "Define your own pricing, shipping, or FX formulas and push results directly into SKUs, orders, or cashflow."
               : "Tự viết công thức định giá, tính ship, tính phí ngoại tệ và áp dụng thẳng vào SKU, đơn hàng hoặc sổ thu chi."}
@@ -527,14 +528,14 @@ export function CalculatorView() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* LEFT COLUMN: Saved Formulas + Quick Pad */}
         <div className="space-y-3 lg:col-span-5">
-          <div className="inline-flex w-full rounded-xl border border-[#e3ddd6] bg-[#f5f2ee] p-1 text-xs dark:border-[#2e2a26] dark:bg-[#1a1917]">
+          <div className="inline-flex w-full rounded-xl border border-border bg-surface-subtle p-1 text-xs">
             <button
               type="button"
               onClick={() => setLeftTab("formulas")}
               className={`flex-1 rounded-lg px-3 py-1.5 font-semibold transition ${
                 leftTab === "formulas"
-                  ? "bg-white text-accent shadow-xs dark:bg-[#24221f]"
-                  : "text-[#6f6861] dark:text-[#9c948b]"
+                  ? "bg-surface text-accent shadow-xs"
+                  : "text-muted hover:text-foreground"
               }`}
             >
               {lang === "en" ? `Saved Formulas (${formulas.length})` : `Công thức đã lưu (${formulas.length})`}
@@ -544,8 +545,8 @@ export function CalculatorView() {
               onClick={() => setLeftTab("pad")}
               className={`flex-1 rounded-lg px-3 py-1.5 font-semibold transition ${
                 leftTab === "pad"
-                  ? "bg-white text-accent shadow-xs dark:bg-[#24221f]"
-                  : "text-[#6f6861] dark:text-[#9c948b]"
+                  ? "bg-surface text-accent shadow-xs"
+                  : "text-muted hover:text-foreground"
               }`}
             >
               {lang === "en" ? "Quick Calculator" : "Máy tính nhanh"}
@@ -555,11 +556,11 @@ export function CalculatorView() {
           {leftTab === "formulas" ? (
             <div className="space-y-2">
               {loading ? (
-                <div className="rounded-2xl border border-[#e7e2dc] bg-white p-6 text-center text-xs text-[#756d65] dark:border-[#2c2925] dark:bg-[#191816]">
+                <div className="rounded-2xl border border-border bg-surface p-6 text-center text-xs text-muted">
                   {lang === "en" ? "Loading formulas..." : "Đang tải công thức..."}
                 </div>
               ) : formulas.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#dcd5cd] bg-white p-6 text-center text-xs text-[#756d65] dark:border-[#322e2a] dark:bg-[#191816]">
+                <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-6 text-center text-xs text-muted">
                   {lang === "en"
                     ? "No formulas yet. Click 'New formula' to create one."
                     : "Chưa có công thức nào. Bấm 'Tạo công thức mới' để bắt đầu."}
@@ -580,23 +581,23 @@ export function CalculatorView() {
                       }}
                       className={`w-full rounded-xl border p-3.5 text-left transition ${
                         selected
-                          ? "border-accent-soft bg-white shadow-xs ring-1 ring-accent-soft dark:bg-[#1f1d1a]"
-                          : "border-[#e7e2dc] bg-white/80 hover:border-[#d5ccc2] dark:border-[#2c2925] dark:bg-[#191816] dark:hover:border-[#3d3832]"
+                          ? "border-accent-soft bg-surface shadow-xs ring-1 ring-accent-soft"
+                          : "border-border bg-surface/80 hover:border-border-strong hover:bg-surface-hover"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-[13px] font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                        <p className="text-[13px] font-semibold text-foreground">
                           {f.name}
                         </p>
                         <span className="shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
                           {scopeInfo ? (lang === "en" ? scopeInfo.en : scopeInfo.vi) : f.target_scope}
                         </span>
                       </div>
-                      <p className="mt-1.5 truncate rounded-md bg-[#faf8f5] px-2 py-1 font-mono text-[11px] text-[#5e5750] dark:bg-[#131210] dark:text-[#b5aea6]">
+                      <p className="mt-1.5 truncate rounded-md bg-surface-subtle px-2 py-1 font-mono text-[11px] text-subtle">
                         {f.expression}
                       </p>
                       {f.description && (
-                        <p className="mt-1.5 line-clamp-2 text-[11px] text-[#756d65] dark:text-[#9c948b]">
+                        <p className="mt-1.5 line-clamp-2 text-[11px] text-muted">
                           {f.description}
                         </p>
                       )}
@@ -607,8 +608,8 @@ export function CalculatorView() {
             </div>
           ) : (
             /* Quick Scratchpad Calculator */
-            <div className="rounded-2xl border border-[#e7e2dc] bg-white p-4 dark:border-[#2c2925] dark:bg-[#191816]">
-              <label className="block text-xs font-medium text-[#5c554e] dark:text-[#b5aea6]">
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <label className="block text-xs font-medium text-subtle">
                 {lang === "en" ? "Expression" : "Nhập phép tính tự do"}
               </label>
               <input
@@ -621,15 +622,15 @@ export function CalculatorView() {
                   }
                 }}
                 placeholder="(120000 + 35000) * 1.4"
-                className="mt-1.5 w-full rounded-xl border border-[#ddd6ce] bg-[#faf9f7] px-3 py-2.5 font-mono text-sm text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface-subtle px-3 py-2.5 font-mono text-sm text-foreground outline-none focus:border-border-strong"
               />
 
-              <div className="mt-3 flex items-center justify-between rounded-xl border border-[#ece7e1] bg-[#faf8f5] px-3.5 py-3 dark:border-[#2c2925] dark:bg-[#141311]">
-                <span className="text-xs text-[#756d65] dark:text-[#9c948b]">
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-border bg-surface-subtle px-3.5 py-3">
+                <span className="text-xs text-muted">
                   {lang === "en" ? "Result" : "Kết quả"}
                 </span>
                 {padEval.ok ? (
-                  <span className="text-lg font-semibold text-[#1f1d1b] tabular-nums dark:text-[#f5f2ee]">
+                  <span className="text-lg font-semibold text-foreground tabular-nums">
                     {new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 }).format(padEval.value)}
                   </span>
                 ) : (
@@ -645,7 +646,7 @@ export function CalculatorView() {
                       key={k}
                       type="button"
                       onClick={() => setPadExpr((p) => `${p}${k}`)}
-                      className="rounded-lg border border-[#e3ddd6] bg-[#faf9f7] py-2 font-semibold text-[#2d2926] transition hover:bg-[#efeae4] dark:border-[#322e2a] dark:bg-[#22201d] dark:text-[#ebe6e0] dark:hover:bg-[#2c2925]"
+                      className="rounded-lg border border-border bg-surface-subtle py-2 font-semibold text-foreground transition hover:bg-surface-hover"
                     >
                       {k}
                     </button>
@@ -654,21 +655,21 @@ export function CalculatorView() {
                 <button
                   type="button"
                   onClick={() => setPadExpr((p) => `${p})`)}
-                  className="rounded-lg border border-[#e3ddd6] bg-[#faf9f7] py-2 font-semibold text-[#2d2926] hover:bg-[#efeae4] dark:border-[#322e2a] dark:bg-[#22201d] dark:text-[#ebe6e0]"
+                  className="rounded-lg border border-border bg-surface-subtle py-2 font-semibold text-foreground hover:bg-surface-hover"
                 >
                   )
                 </button>
                 <button
                   type="button"
                   onClick={() => setPadExpr((p) => p.slice(0, -1))}
-                  className="rounded-lg border border-[#e3ddd6] bg-[#faf9f7] py-2 font-sans text-xs font-medium text-[#6f6861] hover:bg-[#efeae4] dark:border-[#322e2a] dark:bg-[#22201d] dark:text-[#b5aea6]"
+                  className="rounded-lg border border-border bg-surface-subtle py-2 font-sans text-xs font-medium text-muted hover:bg-surface-hover"
                 >
                   ⌫
                 </button>
                 <button
                   type="button"
                   onClick={() => setPadExpr("")}
-                  className="rounded-lg border border-[#e3ddd6] bg-[#faf9f7] py-2 font-sans text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-[#322e2a] dark:bg-[#22201d] dark:text-rose-400"
+                  className="rounded-lg border border-border bg-surface-subtle py-2 font-sans text-xs font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-400"
                 >
                   C
                 </button>
@@ -691,7 +692,7 @@ export function CalculatorView() {
                   type="button"
                   disabled={!padEval.ok}
                   onClick={() => padEval.ok && handleCopy(padEval.value)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#ddd6ce] px-2.5 py-1.5 text-[11px] font-medium text-[#4a4540] hover:bg-[#f5f2ee] disabled:opacity-40 dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#24221f]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-[11px] font-medium text-subtle hover:bg-surface-hover disabled:opacity-40"
                 >
                   <Copy className="h-3 w-3" strokeWidth={1.75} />
                   {lang === "en" ? "Copy" : "Chép kết quả"}
@@ -699,7 +700,7 @@ export function CalculatorView() {
                 <button
                   type="button"
                   onClick={() => startCreateFormula(padExpr)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#ddd6ce] px-2.5 py-1.5 text-[11px] font-medium text-[#4a4540] hover:bg-[#f5f2ee] dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#24221f]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-[11px] font-medium text-subtle hover:bg-surface-hover"
                 >
                   <Sparkles className="h-3 w-3 text-accent" strokeWidth={1.75} />
                   {lang === "en" ? "Save as formula" : "Lưu thành công thức"}
@@ -708,7 +709,7 @@ export function CalculatorView() {
                   <button
                     type="button"
                     onClick={() => handleApplyResult(padEval.value, "cashflow_expense")}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#ddd6ce] px-2.5 py-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-50 dark:border-[#35312c] dark:text-rose-400 dark:hover:bg-rose-950/30"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
                   >
                     <Send className="h-3 w-3" strokeWidth={1.75} />
                     {lang === "en" ? "Log expense" : "Ghi khoản chi"}
@@ -717,8 +718,8 @@ export function CalculatorView() {
               </div>
 
               {padHistory.length > 0 && (
-                <div className="mt-4 border-t border-[#ece7e1] pt-3 dark:border-[#2c2925]">
-                  <p className="mb-1.5 text-[11px] font-semibold text-[#756d65] dark:text-[#9c948b]">
+                <div className="mt-4 border-t border-border pt-3">
+                  <p className="mb-1.5 text-[11px] font-semibold text-muted">
                     {lang === "en" ? "Session history" : "Lịch sử tính phiên này"}
                   </p>
                   <ul className="space-y-1">
@@ -727,10 +728,10 @@ export function CalculatorView() {
                         <button
                           type="button"
                           onClick={() => setPadExpr(item.expr)}
-                          className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left font-mono text-[11px] hover:bg-[#f5f2ee] dark:hover:bg-[#22201d]"
+                          className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left font-mono text-[11px] hover:bg-surface-hover"
                         >
-                          <span className="truncate text-[#6f6861] dark:text-[#9c948b]">{item.expr}</span>
-                          <span className="ml-2 shrink-0 font-semibold text-[#1f1d1b] tabular-nums dark:text-[#f5f2ee]">
+                          <span className="truncate text-muted">{item.expr}</span>
+                          <span className="ml-2 shrink-0 font-semibold text-foreground tabular-nums">
                             = {new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 }).format(item.result)}
                           </span>
                         </button>
@@ -749,10 +750,10 @@ export function CalculatorView() {
             /* FORMULA BUILDER / EDITOR */
             <form
               onSubmit={handleSaveFormula}
-              className="rounded-2xl border border-[#e0d9d0] bg-white p-5 shadow-xs dark:border-[#322e2a] dark:bg-[#191816]"
+              className="rounded-2xl border border-border bg-surface p-5 shadow-xs"
             >
-              <div className="mb-4 flex items-center justify-between border-b border-[#ece7e1] pb-3 dark:border-[#2b2825]">
-                <h3 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+              <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
+                <h3 className="text-sm font-semibold text-foreground">
                   {mode === "edit"
                     ? lang === "en"
                       ? "Edit Formula"
@@ -765,7 +766,7 @@ export function CalculatorView() {
                   <button
                     type="button"
                     onClick={() => setMode("run")}
-                    className="text-xs text-[#6f6861] hover:text-[#1f1d1b] dark:text-[#9c948b]"
+                    className="text-xs text-muted hover:text-foreground"
                   >
                     {lang === "en" ? "Back to runner" : "Quay lại chạy công thức"}
                   </button>
@@ -774,7 +775,7 @@ export function CalculatorView() {
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="space-y-1 text-xs">
-                  <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                  <span className="font-medium text-subtle">
                     {lang === "en" ? "Formula name" : "Tên công thức"}
                   </span>
                   <input
@@ -783,29 +784,28 @@ export function CalculatorView() {
                     value={edName}
                     onChange={(e) => setEdName(e.target.value)}
                     placeholder={lang === "en" ? "e.g., Retail Markup" : "VD: Định giá bán +45%"}
-                    className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-3 py-2 text-xs text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                    className="w-full rounded-lg border border-border-strong bg-surface-subtle px-3 py-2 text-xs text-foreground outline-none focus:border-border-strong"
                   />
                 </label>
 
                 <div className="grid grid-cols-3 gap-2">
                   <label className="col-span-2 space-y-1 text-xs">
-                    <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                    <span className="font-medium text-subtle">
                       {lang === "en" ? "Default target" : "Mặc định áp dụng vào"}
                     </span>
-                    <select
+                    <Select
                       value={edScope}
                       onChange={(e) => setEdScope(e.target.value as FormulaTargetScope)}
-                      className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-2 text-xs text-[#1f1d1b] outline-none dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
                     >
                       {SCOPE_META.map((s) => (
                         <option key={s.id} value={s.id}>
                           {lang === "en" ? s.en : s.vi}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label className="space-y-1 text-xs">
-                    <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                    <span className="font-medium text-subtle">
                       {lang === "en" ? "Unit" : "Đơn vị"}
                     </span>
                     <input
@@ -813,7 +813,7 @@ export function CalculatorView() {
                       value={edUnit}
                       onChange={(e) => setEdUnit(e.target.value)}
                       placeholder="₫"
-                      className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-2 text-xs text-[#1f1d1b] outline-none dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                      className="w-full rounded-lg border border-border-strong bg-surface-subtle px-2.5 py-2 text-xs text-foreground outline-none"
                     />
                   </label>
                 </div>
@@ -821,7 +821,7 @@ export function CalculatorView() {
 
               <div className="mt-3 space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                  <span className="font-medium text-subtle">
                     {lang === "en" ? "Formula expression" : "Biểu thức công thức"}
                   </span>
                   <div className="flex flex-wrap gap-1">
@@ -830,7 +830,7 @@ export function CalculatorView() {
                         key={fn.label}
                         type="button"
                         onClick={() => setEdExpression((cur) => `${cur} ${fn.insert}`.trim())}
-                        className="rounded-md border border-[#e3ddd6] bg-[#faf8f5] px-1.5 py-0.5 font-mono text-[10.5px] text-[#5e5750] hover:border-accent-soft hover:text-accent dark:border-[#322e2a] dark:bg-[#22201d] dark:text-[#b5aea6]"
+                        className="rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10.5px] text-subtle hover:border-accent-soft hover:text-accent"
                       >
                         {fn.label}
                       </button>
@@ -843,7 +843,7 @@ export function CalculatorView() {
                   value={edExpression}
                   onChange={(e) => setEdExpression(e.target.value)}
                   placeholder="round(unit_cost * (1 + margin_pct / 100), -3)"
-                  className="w-full rounded-xl border border-[#ddd6ce] bg-[#faf9f7] px-3 py-2 font-mono text-xs text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                  className="w-full rounded-xl border border-border-strong bg-surface-subtle px-3 py-2 font-mono text-xs text-foreground outline-none focus:border-border-strong"
                 />
                 {editorPreview && (
                   <p
@@ -862,8 +862,8 @@ export function CalculatorView() {
 
               {/* Auto-detected Variables Editor */}
               {edVars.length > 0 && (
-                <div className="mt-4 rounded-xl border border-[#ece7e1] bg-[#faf8f5] p-3 dark:border-[#2c2925] dark:bg-[#141311]">
-                  <p className="mb-2 text-[11px] font-semibold text-[#5c554e] dark:text-[#b5aea6]">
+                <div className="mt-4 rounded-xl border border-border bg-surface-subtle p-3">
+                  <p className="mb-2 text-[11px] font-semibold text-subtle">
                     {lang === "en"
                       ? `Detected variables (${edVars.length}) — customize labels & defaults:`
                       : `Các biến tự nhận diện (${edVars.length}) — đặt nhãn hiển thị & giá trị mặc định:`}
@@ -871,7 +871,7 @@ export function CalculatorView() {
                   <div className="space-y-2">
                     {edVars.map((v, idx) => (
                       <div key={v.key} className="grid grid-cols-12 items-center gap-2 text-xs">
-                        <code className="col-span-3 truncate rounded bg-white px-2 py-1.5 font-mono text-[11px] text-accent dark:bg-[#1d1b18]">
+                        <code className="col-span-3 truncate rounded bg-surface px-2 py-1.5 font-mono text-[11px] text-accent">
                           {v.key}
                         </code>
                         <input
@@ -884,7 +884,7 @@ export function CalculatorView() {
                             );
                           }}
                           placeholder={lang === "en" ? "Display label" : "Nhãn hiển thị"}
-                          className="col-span-6 rounded-lg border border-[#ddd6ce] bg-white px-2.5 py-1.5 text-xs text-[#1f1d1b] outline-none dark:border-[#322e2a] dark:bg-[#1a1917] dark:text-[#f5f2ee]"
+                          className="col-span-6 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-foreground outline-none"
                         />
                         <input
                           type="number"
@@ -898,7 +898,7 @@ export function CalculatorView() {
                               )
                             );
                           }}
-                          className="col-span-3 rounded-lg border border-[#ddd6ce] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1f1d1b] outline-none dark:border-[#322e2a] dark:bg-[#1a1917] dark:text-[#f5f2ee]"
+                          className="col-span-3 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 font-mono text-xs text-foreground outline-none"
                         />
                       </div>
                     ))}
@@ -907,14 +907,14 @@ export function CalculatorView() {
               )}
 
               <label className="mt-3 block space-y-1 text-xs">
-                <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                <span className="font-medium text-subtle">
                   {lang === "en" ? "Description (optional)" : "Ghi chú cách dùng (tuỳ chọn)"}
                 </span>
                 <input
                   type="text"
                   value={edDescription}
                   onChange={(e) => setEdDescription(e.target.value)}
-                  className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-3 py-2 text-xs text-[#1f1d1b] outline-none dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                  className="w-full rounded-lg border border-border-strong bg-surface-subtle px-3 py-2 text-xs text-foreground outline-none"
                 />
               </label>
 
@@ -922,7 +922,7 @@ export function CalculatorView() {
                 <button
                   type="button"
                   onClick={() => setMode("run")}
-                  className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
                 >
                   {lang === "en" ? "Cancel" : "Huỷ"}
                 </button>
@@ -944,16 +944,16 @@ export function CalculatorView() {
           ) : selectedFormula ? (
             <>
               {/* RUNNER CARD */}
-              <div className="rounded-2xl border border-[#e7e2dc] bg-white p-5 dark:border-[#2c2925] dark:bg-[#191816]">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#ece7e1] pb-3.5 dark:border-[#2b2825]">
+              <div className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3.5">
                   <div>
                     <div className="flex items-center gap-2">
                       <Calculator className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                      <h3 className="text-base font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                      <h3 className="text-base font-semibold text-foreground">
                         {selectedFormula.name}
                       </h3>
                     </div>
-                    <p className="mt-1 font-mono text-xs text-[#6f6861] dark:text-[#9c948b]">
+                    <p className="mt-1 font-mono text-xs text-muted">
                       {selectedFormula.expression}
                     </p>
                   </div>
@@ -961,7 +961,7 @@ export function CalculatorView() {
                     <button
                       type="button"
                       onClick={() => startEditFormula(selectedFormula)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                       <Edit3 className="h-3.5 w-3.5" strokeWidth={1.75} />
                       {lang === "en" ? "Edit" : "Sửa"}
@@ -969,7 +969,7 @@ export function CalculatorView() {
                     <button
                       type="button"
                       onClick={() => handleDeleteFormula(selectedFormula)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-500 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border-strong bg-surface text-muted transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                       title={lang === "en" ? "Delete formula" : "Xoá công thức"}
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -982,9 +982,9 @@ export function CalculatorView() {
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {activeDefs.map((def) => (
                       <label key={def.key} className="space-y-1 text-xs">
-                        <span className="flex items-center justify-between font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                        <span className="flex items-center justify-between font-medium text-subtle">
                           <span>{def.label}</span>
-                          <code className="font-mono text-[10.5px] text-[#9b938a]">{def.key}</code>
+                          <code className="font-mono text-[10.5px] text-muted">{def.key}</code>
                         </span>
                         <input
                           type="number"
@@ -993,7 +993,7 @@ export function CalculatorView() {
                           onChange={(e) =>
                             setVarValues((prev) => ({ ...prev, [def.key]: e.target.value }))
                           }
-                          className="w-full rounded-xl border border-[#ddd6ce] bg-[#faf9f7] px-3 py-2 font-mono text-sm text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                          className="w-full rounded-xl border border-border-strong bg-surface-subtle px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-border-strong"
                         />
                       </label>
                     ))}
@@ -1003,7 +1003,7 @@ export function CalculatorView() {
                 {/* Result Banner */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent-soft bg-accent-soft/60 px-4 py-3.5">
                   <div>
-                    <p className="text-[11px] font-medium text-[#6f6861] dark:text-[#b5aea6]">
+                    <p className="text-[11px] font-medium text-muted">
                       {lang === "en" ? "Calculated Result" : "Kết quả tính toán"}
                     </p>
                     {evalRes?.ok ? (
@@ -1020,7 +1020,7 @@ export function CalculatorView() {
                     <button
                       type="button"
                       onClick={() => handleCopy(evalRes.value)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#ddd6ce] bg-white px-3 py-1.5 text-xs font-medium text-[#3b3632] shadow-xs hover:bg-[#faf8f5] dark:border-[#38332e] dark:bg-[#1e1c19] dark:text-[#e3ddd6]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-subtle shadow-xs hover:bg-surface-hover"
                     >
                       {copied ? (
                         <Check className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2} />
@@ -1034,27 +1034,29 @@ export function CalculatorView() {
               </div>
 
               {/* APPLY TO TARGET PANEL */}
-              <div className="rounded-2xl border border-[#e7e2dc] bg-white p-5 dark:border-[#2c2925] dark:bg-[#191816]">
+              <div className="rounded-2xl border border-border bg-surface p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Play className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                    <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                    <h4 className="text-sm font-semibold text-foreground">
                       {lang === "en" ? "Apply Result Directly" : "Áp dụng kết quả vào đâu"}
                     </h4>
                   </div>
-                  <select
-                    value={applyScope}
-                    onChange={(e) => setApplyScope(e.target.value as FormulaTargetScope)}
-                    className="rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-1.5 text-xs font-medium text-[#1f1d1b] outline-none dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
-                  >
-                    {SCOPE_META.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {lang === "en" ? s.en : s.vi}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-56">
+                    <Select
+                      uiSize="sm"
+                      value={applyScope}
+                      onChange={(e) => setApplyScope(e.target.value as FormulaTargetScope)}
+                    >
+                      {SCOPE_META.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {lang === "en" ? s.en : s.vi}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 </div>
-                <p className="mt-1 text-xs text-[#756d65] dark:text-[#9c948b]">
+                <p className="mt-1 text-xs text-muted">
                   {lang === "en" ? currentScopeMeta.hintEn : currentScopeMeta.hintVi}
                 </p>
 
@@ -1063,7 +1065,7 @@ export function CalculatorView() {
                   <div className="mt-3 space-y-2.5">
                     <div className="relative">
                       <Search
-                        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8c847b]"
+                        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
                         strokeWidth={1.75}
                       />
                       <input
@@ -1073,13 +1075,13 @@ export function CalculatorView() {
                         placeholder={
                           lang === "en" ? "Search SKU, product name..." : "Tìm sản phẩm, màu, size..."
                         }
-                        className="w-full rounded-lg border border-[#e0d9d0] bg-[#faf9f7] py-1.5 pl-8 pr-3 text-xs outline-none dark:border-[#322e2a] dark:bg-[#131210]"
+                        className="w-full rounded-lg border border-border bg-surface-subtle py-1.5 pl-8 pr-3 text-xs outline-none"
                       />
                     </div>
 
-                    <div className="max-h-52 divide-y divide-[#f1ece6] overflow-y-auto rounded-xl border border-[#ece7e1] dark:divide-[#262320] dark:border-[#2c2925]">
+                    <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-xl border border-border">
                       {filteredSkus.length === 0 ? (
-                        <p className="p-4 text-center text-xs text-[#756d65]">
+                        <p className="p-4 text-center text-xs text-muted">
                           {lang === "en" ? "No SKUs found." : "Không tìm thấy biến thể SKU nào."}
                         </p>
                       ) : (
@@ -1088,7 +1090,7 @@ export function CalculatorView() {
                           return (
                             <div
                               key={sku.variant_id}
-                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-[#faf8f5] dark:hover:bg-[#1f1d1a]"
+                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-hover"
                             >
                               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                                 <input
@@ -1101,16 +1103,16 @@ export function CalculatorView() {
                                         : [...prev, sku.variant_id]
                                     )
                                   }
-                                  className="rounded border-[#cfc6bc]"
+                                  className="rounded border-border-strong"
                                 />
                                 <div className="min-w-0">
-                                  <p className="truncate font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+                                  <p className="truncate font-medium text-foreground">
                                     {sku.product_name}{" "}
-                                    <span className="font-normal text-[#756d65] dark:text-[#9c948b]">
+                                    <span className="font-normal text-muted">
                                       ({sku.color} / {sku.size})
                                     </span>
                                   </p>
-                                  <p className="text-[11px] text-[#8a8279] tabular-nums">
+                                  <p className="text-[11px] text-muted tabular-nums">
                                     {lang === "en" ? "Cost" : "Vốn"}: {formatVnd(sku.last_unit_cost_vnd)} ·{" "}
                                     {lang === "en" ? "Current price" : "Giá bán hiện tại"}:{" "}
                                     {formatVnd(sku.default_sale_price_vnd)}
@@ -1121,7 +1123,7 @@ export function CalculatorView() {
                                 <button
                                   type="button"
                                   onClick={() => pullSkuIntoVariables(sku)}
-                                  className="shrink-0 rounded-md border border-[#e0d9d0] px-2 py-1 text-[10.5px] font-medium text-[#5e5750] hover:border-accent-soft hover:text-accent dark:border-[#322e2a] dark:text-[#b5aea6]"
+                                  className="shrink-0 rounded-md border border-border px-2 py-1 text-[10.5px] font-medium text-subtle hover:border-accent-soft hover:text-accent"
                                 >
                                   {lang === "en" ? "Load cost" : "Lấy giá vốn"}
                                 </button>
@@ -1133,7 +1135,7 @@ export function CalculatorView() {
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
-                      <span className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+                      <span className="text-xs text-muted">
                         {lang === "en"
                           ? `Selected: ${selectedSkuIds.length} SKU(s)`
                           : `Đã chọn: ${selectedSkuIds.length} SKU`}
@@ -1159,10 +1161,10 @@ export function CalculatorView() {
                 {(applyScope === "order_payment_fee" ||
                   applyScope === "order_transit_shipping") && (
                   <div className="mt-3 space-y-2.5">
-                    <select
+                    <Select
+                      uiSize="sm"
                       value={selectedBatchId ?? ""}
                       onChange={(e) => setSelectedBatchId(Number(e.target.value) || null)}
-                      className="w-full rounded-lg border border-[#e0d9d0] bg-[#faf9f7] px-2.5 py-1.5 text-xs outline-none dark:border-[#322e2a] dark:bg-[#131210]"
                     >
                       {batches.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -1170,11 +1172,11 @@ export function CalculatorView() {
                           {lang === "en" ? "orders" : "đơn"}
                         </option>
                       ))}
-                    </select>
+                    </Select>
 
-                    <div className="max-h-52 divide-y divide-[#f1ece6] overflow-y-auto rounded-xl border border-[#ece7e1] dark:divide-[#262320] dark:border-[#2c2925]">
+                    <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-xl border border-border">
                       {orders.length === 0 ? (
-                        <p className="p-4 text-center text-xs text-[#756d65]">
+                        <p className="p-4 text-center text-xs text-muted">
                           {lang === "en" ? "No orders in this batch." : "Đợt nhập này chưa có đơn shop."}
                         </p>
                       ) : (
@@ -1183,7 +1185,7 @@ export function CalculatorView() {
                           return (
                             <div
                               key={ord.id}
-                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-[#faf8f5] dark:hover:bg-[#1f1d1a]"
+                              className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-hover"
                             >
                               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
                                 <input
@@ -1198,10 +1200,10 @@ export function CalculatorView() {
                                   }
                                 />
                                 <div className="min-w-0">
-                                  <p className="truncate font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+                                  <p className="truncate font-medium text-foreground">
                                     {ord.shop_name || ord.shop_order_code || `Đơn #${ord.id}`}
                                   </p>
-                                  <p className="text-[11px] text-[#8a8279] tabular-nums">
+                                  <p className="text-[11px] text-muted tabular-nums">
                                     {lang === "en" ? "Paid" : "Trả"}: {formatVnd(ord.paid_vnd)} ·{" "}
                                     {lang === "en" ? "Fee" : "Phí"}: {formatVnd(ord.payment_fee_vnd)} ·{" "}
                                     Ship: {formatVnd(ord.transit_shipping_vnd)} ·{" "}
@@ -1212,7 +1214,7 @@ export function CalculatorView() {
                               <button
                                 type="button"
                                 onClick={() => pullOrderIntoVariables(ord)}
-                                className="shrink-0 rounded-md border border-[#e0d9d0] px-2 py-1 text-[10.5px] font-medium text-[#5e5750] hover:border-accent-soft hover:text-accent dark:border-[#322e2a] dark:text-[#b5aea6]"
+                                className="shrink-0 rounded-md border border-border px-2 py-1 text-[10.5px] font-medium text-subtle hover:border-accent-soft hover:text-accent"
                               >
                                 {lang === "en" ? "Load data" : "Lấy số đơn"}
                               </button>
@@ -1223,7 +1225,7 @@ export function CalculatorView() {
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
-                      <span className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+                      <span className="text-xs text-muted">
                         {lang === "en"
                           ? `Selected: ${selectedOrderIds.length} order(s)`
                           : `Đã chọn: ${selectedOrderIds.length} đơn shop`}
@@ -1249,14 +1251,14 @@ export function CalculatorView() {
                 {(applyScope === "cashflow_expense" || applyScope === "cashflow_income") && (
                   <div className="mt-3 flex flex-wrap items-end gap-2.5">
                     <label className="min-w-0 flex-1 space-y-1 text-xs">
-                      <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+                      <span className="font-medium text-subtle">
                         {lang === "en" ? "Cashflow note" : "Diễn giải ghi vào sổ thu chi"}
                       </span>
                       <input
                         type="text"
                         value={applyNote}
                         onChange={(e) => setApplyNote(e.target.value)}
-                        className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-3 py-2 text-xs outline-none dark:border-[#35312c] dark:bg-[#131210]"
+                        className="w-full rounded-lg border border-border-strong bg-surface-subtle px-3 py-2 text-xs outline-none"
                       />
                     </label>
                     <button
@@ -1281,7 +1283,7 @@ export function CalculatorView() {
               </div>
             </>
           ) : (
-            <div className="rounded-2xl border border-dashed border-[#dcd5cd] bg-white p-10 text-center text-xs text-[#756d65] dark:border-[#322e2a] dark:bg-[#191816]">
+            <div className="rounded-2xl border border-dashed border-border-strong bg-surface p-10 text-center text-xs text-muted">
               {lang === "en"
                 ? "Select a saved formula on the left or create a new one."
                 : "Chọn một công thức bên trái hoặc tạo công thức mới."}

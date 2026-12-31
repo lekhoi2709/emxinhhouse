@@ -14,6 +14,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AttachmentGallery } from "@/components/ui/AttachmentGallery";
+import { Select } from "@/components/ui/Select";
 import { TrackingCode } from "@/features/batches/api";
 import { useI18n } from "@/lib/i18n";
 import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
@@ -344,24 +346,24 @@ export function OrderDetailPanel({
   }
 
   const inputClass =
-    "w-full rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-sm text-[#1f1d1b] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee]";
+    "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20";
 
   const baseRate = detail?.pricing.exchange_rate_base_vnd ?? 0;
 
   return (
-    <section className="rounded-xl border border-[#e7e2dc] bg-white p-5 dark:border-[#2b2825] dark:bg-[#1a1917]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ece7e1] pb-3.5 dark:border-[#2b2825]">
+    <section className="rounded-xl border border-border bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
         <div>
-          <h3 className="text-base font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+          <h3 className="text-base font-semibold text-foreground">
             {detail?.order.shop_name || t.order.defaultTitle}
             {detail?.order.shop_order_code ? (
-              <span className="ml-2 font-mono text-xs font-normal text-[#756d65] dark:text-[#9c948b]">
+              <span className="ml-2 font-mono text-xs font-normal text-muted">
                 #{detail.order.shop_order_code}
               </span>
             ) : null}
           </h3>
           {detail?.order.weight_share_bps != null && (
-            <p className="mt-0.5 text-xs text-[#6f6861] tabular-nums dark:text-[#9c948b]">
+            <p className="mt-0.5 text-xs text-muted tabular-nums">
               {t.order.weightShare(formatBpsPercent(detail.order.weight_share_bps))}
             </p>
           )}
@@ -371,7 +373,7 @@ export function OrderDetailPanel({
             type="button"
             onClick={() => void handleDuplicateOrder()}
             disabled={busy}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] px-2.5 py-1.5 text-xs font-medium text-[#4a4540] transition hover:bg-[#f5f2ee] disabled:opacity-50 dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#252320]"
+            className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-xs font-medium text-subtle transition hover:bg-surface-hover disabled:opacity-50"
           >
             <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
             {lang === "en" ? "Duplicate" : "Nhân bản"}
@@ -388,7 +390,7 @@ export function OrderDetailPanel({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] px-2.5 py-1.5 text-xs font-medium text-[#4a4540] transition hover:bg-[#f5f2ee] dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#252320]"
+            className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-xs font-medium text-subtle transition hover:bg-surface-hover"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.75} />
             {t.order.closeEsc}
@@ -397,7 +399,7 @@ export function OrderDetailPanel({
       </div>
 
       {loading || !detail ? (
-        <p className="py-6 text-sm text-[#6f6861] dark:text-[#9c948b]">
+        <p className="py-6 text-sm text-muted">
           {t.order.loading}
         </p>
       ) : (
@@ -416,9 +418,9 @@ export function OrderDetailPanel({
           )}
 
           {/* Full Sheet-1 pricing summary strip */}
-          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-[#f7f4f0] p-3.5 text-sm sm:grid-cols-5 dark:bg-[#22201d]">
+          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface-subtle p-3.5 text-sm sm:grid-cols-5">
             <div>
-              <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+              <dt className="text-xs text-muted">
                 {t.order.netOrderCny}
               </dt>
               <dd className="mt-0.5 font-semibold tabular-nums">
@@ -426,7 +428,7 @@ export function OrderDetailPanel({
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+              <dt className="text-xs text-muted">
                 {lang === "en" ? "Net paid (excl. fee)" : "Quy đổi chưa phí CĐ"}
               </dt>
               <dd className="mt-0.5 font-semibold tabular-nums">
@@ -434,7 +436,7 @@ export function OrderDetailPanel({
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+              <dt className="text-xs text-muted">
                 {t.order.rateBase}
               </dt>
               <dd className="mt-0.5 font-semibold tabular-nums">
@@ -442,7 +444,7 @@ export function OrderDetailPanel({
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+              <dt className="text-xs text-muted">
                 {t.order.rateEffective}
               </dt>
               <dd className="mt-0.5 font-semibold tabular-nums">
@@ -452,7 +454,7 @@ export function OrderDetailPanel({
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+              <dt className="text-xs text-muted">
                 {t.order.totalCostVnd}
               </dt>
               <dd className="mt-0.5 font-semibold text-accent tabular-nums">
@@ -463,7 +465,7 @@ export function OrderDetailPanel({
 
           <form onSubmit={handleSaveOrder} className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.shopName}</span>
                 <input
                   className={inputClass}
@@ -472,7 +474,7 @@ export function OrderDetailPanel({
                   placeholder="Taozi"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.shopOrderCode}</span>
                 <input
                   className={`${inputClass} font-mono`}
@@ -481,10 +483,9 @@ export function OrderDetailPanel({
                   placeholder="331701448..."
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.status}</span>
-                <select
-                  className={inputClass}
+                <Select
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
                 >
@@ -492,12 +493,11 @@ export function OrderDetailPanel({
                   <option value="in_transit">{t.status.in_transit}</option>
                   <option value="received">{t.status.received}</option>
                   <option value="cancelled">{t.status.cancelled}</option>
-                </select>
+                </Select>
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.tracking}</span>
-                <select
-                  className={inputClass}
+                <Select
                   value={trackingCodeId}
                   onChange={(e) => setTrackingCodeId(e.target.value)}
                 >
@@ -508,10 +508,10 @@ export function OrderDetailPanel({
                       {tc.tracking_code}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.paidVnd}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
@@ -520,7 +520,7 @@ export function OrderDetailPanel({
                   placeholder="465786"
                 />
               </label>
-              <div className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <div className="space-y-1 text-xs font-medium text-subtle">
                 <div className="flex items-center justify-between">
                   <span>{t.order.paymentFeeVnd}</span>
                   <button
@@ -546,7 +546,7 @@ export function OrderDetailPanel({
                   placeholder="13567"
                 />
               </div>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.domesticShip}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
@@ -555,7 +555,7 @@ export function OrderDetailPanel({
                   placeholder="0.00"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{lang === "en" ? "Billable weight (g)" : "Cân tính cước (g)"}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
@@ -565,7 +565,7 @@ export function OrderDetailPanel({
                 />
               </label>
 
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.transitShipCny}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
@@ -574,7 +574,7 @@ export function OrderDetailPanel({
                   placeholder="0.00"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{t.order.transitShipVnd}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
@@ -583,7 +583,7 @@ export function OrderDetailPanel({
                   placeholder="0"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{lang === "en" ? "Actual weight (g)" : "Cân thực tế (g)"}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
@@ -592,7 +592,7 @@ export function OrderDetailPanel({
                   placeholder="2640"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle">
                 <span>{lang === "en" ? "Parcel size (cm)" : "Kích thước kiện (cm)"}</span>
                 <input
                   className={inputClass}
@@ -602,7 +602,7 @@ export function OrderDetailPanel({
                 />
               </label>
 
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] sm:col-span-2 lg:col-span-4 dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-subtle sm:col-span-2 lg:col-span-4">
                 <span>{t.order.sellerNote}</span>
                 <input
                   className={inputClass}
@@ -625,11 +625,11 @@ export function OrderDetailPanel({
           </form>
 
           {/* Discounts */}
-          <div className="border-t border-[#ece7e1] pt-4 dark:border-[#2b2825]">
+          <div className="border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <TicketPercent className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                <h4 className="text-sm font-semibold text-foreground">
                   {t.order.discountsTitle}
                 </h4>
               </div>
@@ -642,7 +642,7 @@ export function OrderDetailPanel({
                       { discount_type: "voucher", amount: "", note: "" },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] px-2.5 py-1 text-xs font-medium text-[#4a4540] hover:bg-[#f5f2ee] dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#252320]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1 text-xs font-medium text-subtle hover:bg-surface-hover"
                 >
                   <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                   {t.order.addDiscount}
@@ -660,30 +660,32 @@ export function OrderDetailPanel({
             </div>
 
             {discounts.length === 0 ? (
-              <p className="mt-2 text-xs text-[#7c756c] dark:text-[#8f877d]">
+              <p className="mt-2 text-xs text-muted">
                 {t.order.noDiscounts}
               </p>
             ) : (
               <div className="mt-3 space-y-2">
                 {discounts.map((d, idx) => (
                   <div key={idx} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                    <select
-                      className="rounded-lg border border-[#dbd4cc] bg-white px-2 py-1.5 text-xs dark:border-[#35312c] dark:bg-[#141311]"
-                      value={d.discount_type}
-                      onChange={(e) =>
-                        setDiscounts((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, discount_type: e.target.value } : x
+                    <div className="w-36 shrink-0">
+                      <Select
+                        uiSize="sm"
+                        value={d.discount_type}
+                        onChange={(e) =>
+                          setDiscounts((prev) =>
+                            prev.map((x, i) =>
+                              i === idx ? { ...x, discount_type: e.target.value } : x
+                            )
                           )
-                        )
-                      }
-                    >
-                      <option value="voucher">{t.order.discountVoucher}</option>
-                      <option value="shipping">{t.order.discountShipping}</option>
-                      <option value="other">{t.order.discountOther}</option>
-                    </select>
+                        }
+                      >
+                        <option value="voucher">{t.order.discountVoucher}</option>
+                        <option value="shipping">{t.order.discountShipping}</option>
+                        <option value="other">{t.order.discountOther}</option>
+                      </Select>
+                    </div>
                     <input
-                      className="w-28 rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-xs tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                      className="w-28 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs tabular-nums"
                       placeholder="14.40"
                       value={d.amount}
                       onChange={(e) =>
@@ -695,7 +697,7 @@ export function OrderDetailPanel({
                       }
                     />
                     <input
-                      className="min-w-[140px] flex-1 rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-xs dark:border-[#35312c] dark:bg-[#141311]"
+                      className="min-w-[140px] flex-1 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
                       placeholder={t.order.discountNotePlaceholder}
                       value={d.note}
                       onChange={(e) =>
@@ -711,7 +713,7 @@ export function OrderDetailPanel({
                       onClick={() =>
                         setDiscounts((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="rounded-lg p-1.5 text-[#8c847b] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                      className="rounded-lg p-1.5 text-muted hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
                       aria-label={t.order.deleteOrder}
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -723,11 +725,11 @@ export function OrderDetailPanel({
           </div>
 
           {/* SKU items + Bulk Matrix */}
-          <div className="border-t border-[#ece7e1] pt-4 dark:border-[#2b2825]">
+          <div className="border-t border-border pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Tag className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                <h4 className="text-sm font-semibold text-foreground">
                   {t.order.itemsTitle(detail.items.length)}
                 </h4>
               </div>
@@ -761,7 +763,7 @@ export function OrderDetailPanel({
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[820px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#e7e2dc] text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
+                    <tr className="border-b border-border text-muted">
                       <th className="py-2 pr-3 font-medium">{t.order.colProduct}</th>
                       <th className="py-2 pr-3 font-medium">{t.order.colColorSize}</th>
                       <th className="py-2 pr-3 text-right font-medium">{t.order.colQty}</th>
@@ -776,7 +778,7 @@ export function OrderDetailPanel({
                       <th className="py-2 w-16" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#f0ebe5] dark:divide-[#262320]">
+                  <tbody className="divide-y divide-border">
                     {detail.items.map((it) => {
                       const isEditing = editingItemId === it.id;
                       const unitOrig =
@@ -794,9 +796,9 @@ export function OrderDetailPanel({
 
                       if (isEditing) {
                         return (
-                          <tr key={it.id} className="bg-[#faf7f4] dark:bg-[#22201d]">
+                          <tr key={it.id} className="bg-surface-subtle">
                             <td className="py-1.5 pr-2 font-medium">{it.product_name}</td>
-                            <td className="py-1.5 pr-2 text-[#5e5750] dark:text-[#b5aea6]">
+                            <td className="py-1.5 pr-2 text-subtle">
                               {[it.color || "—", it.size].join(" / ")}
                             </td>
                             <td className="py-1.5 pr-2">
@@ -805,21 +807,21 @@ export function OrderDetailPanel({
                                 min={1}
                                 value={editQty}
                                 onChange={(e) => setEditQty(e.target.value)}
-                                className="w-14 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-right tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                                className="w-14 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-right tabular-nums"
                               />
                             </td>
                             <td className="py-1.5 pr-2">
                               <input
                                 value={editOrigCny}
                                 onChange={(e) => setEditOrigCny(e.target.value)}
-                                className="w-16 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-right tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                                className="w-16 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-right tabular-nums"
                               />
                             </td>
                             <td className="py-1.5 pr-2">
                               <input
                                 value={editDiscCny}
                                 onChange={(e) => setEditDiscCny(e.target.value)}
-                                className="w-16 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-right tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                                className="w-16 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-right tabular-nums"
                               />
                             </td>
                             <td colSpan={3} className="py-1.5 pr-2">
@@ -827,7 +829,7 @@ export function OrderDetailPanel({
                                 <select
                                   value={editItemStatus}
                                   onChange={(e) => setEditItemStatus(e.target.value)}
-                                  className="rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 dark:border-[#35312c] dark:bg-[#141311]"
+                                  className="appearance-none rounded border border-border-strong bg-surface px-2 py-0.5 text-foreground"
                                 >
                                   <option value="ok">{t.status.itemOk}</option>
                                   <option value="defective">{t.status.itemDefective}</option>
@@ -838,7 +840,7 @@ export function OrderDetailPanel({
                                   value={editItemNote}
                                   onChange={(e) => setEditItemNote(e.target.value)}
                                   placeholder={t.order.colNote}
-                                  className="min-w-0 flex-1 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 dark:border-[#35312c] dark:bg-[#141311]"
+                                  className="min-w-0 flex-1 rounded border border-border-strong bg-surface px-1.5 py-0.5"
                                 />
                               </div>
                             </td>
@@ -856,7 +858,7 @@ export function OrderDetailPanel({
                                 <button
                                   type="button"
                                   onClick={() => setEditingItemId(null)}
-                                  className="rounded border border-[#dbd4cc] p-1 text-[#6f6861] dark:border-[#35312c]"
+                                  className="rounded border border-border-strong p-1 text-muted"
                                   aria-label="Cancel"
                                 >
                                   <X className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -869,10 +871,10 @@ export function OrderDetailPanel({
 
                       return (
                         <tr key={it.id}>
-                          <td className="py-2 pr-3 font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+                          <td className="py-2 pr-3 font-medium text-foreground">
                             {it.product_name}
                           </td>
-                          <td className="py-2 pr-3 text-[#5e5750] dark:text-[#b5aea6]">
+                          <td className="py-2 pr-3 text-subtle">
                             {[it.color || "—", it.size].join(" / ")}
                           </td>
                           <td className="py-2 pr-3 text-right tabular-nums">{it.qty}</td>
@@ -882,16 +884,16 @@ export function OrderDetailPanel({
                           <td className="py-2 pr-3 text-right tabular-nums">
                             {formatCnyFromFen(it.unit_discounted_cny_fen)}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-[#6f6861] dark:text-[#9c948b]">
+                          <td className="py-2 pr-3 text-right tabular-nums text-muted">
                             {formatVnd(clothingNetVnd)}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-[#6f6861] dark:text-[#9c948b]">
+                          <td className="py-2 pr-3 text-right tabular-nums text-muted">
                             {formatVnd(unitOrig)}
                           </td>
                           <td className="py-2 pr-3 text-right font-semibold text-accent tabular-nums">
                             {formatVnd(unitNet)}
                           </td>
-                          <td className="py-2 pr-2 text-[#6f6861] dark:text-[#9c948b]">
+                          <td className="py-2 pr-2 text-muted">
                             {it.item_status !== "ok"
                               ? `${itemStatusLabel(it.item_status)}${it.quality_note ? `: ${it.quality_note}` : ""}`
                               : it.quality_note || "—"}
@@ -902,7 +904,7 @@ export function OrderDetailPanel({
                                 type="button"
                                 onClick={() => startEditItem(it)}
                                 disabled={busy}
-                                className="rounded p-1 text-[#8c847b] hover:bg-[#f5f2ee] hover:text-[#1f1d1b] dark:hover:bg-[#252320] dark:hover:text-[#f5f2ee]"
+                                className="rounded p-1 text-muted hover:bg-surface-hover hover:text-foreground"
                                 aria-label="Edit SKU"
                               >
                                 <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -911,7 +913,7 @@ export function OrderDetailPanel({
                                 type="button"
                                 onClick={() => handleDeleteItem(it.id)}
                                 disabled={busy}
-                                className="rounded p-1 text-[#8c847b] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                className="rounded p-1 text-muted hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
                                 aria-label="Delete SKU"
                               >
                                 <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -928,7 +930,7 @@ export function OrderDetailPanel({
 
             <form
               onSubmit={handleAddItem}
-              className="mt-4 grid grid-cols-2 gap-2.5 rounded-lg bg-[#f7f4f0] p-3 sm:grid-cols-4 lg:grid-cols-8 dark:bg-[#22201d]"
+              className="mt-4 grid grid-cols-2 gap-2.5 rounded-lg bg-surface-subtle p-3 sm:grid-cols-4 lg:grid-cols-8"
             >
               <input
                 className={`${inputClass} col-span-2`}
@@ -968,8 +970,7 @@ export function OrderDetailPanel({
                 value={itemDiscounted}
                 onChange={(e) => setItemDiscounted(e.target.value)}
               />
-              <select
-                className={inputClass}
+              <Select
                 value={itemStatus}
                 onChange={(e) => setItemStatus(e.target.value)}
               >
@@ -977,7 +978,7 @@ export function OrderDetailPanel({
                 <option value="defective">{t.status.itemDefective}</option>
                 <option value="missing">{t.status.itemMissing}</option>
                 <option value="cancelled">{t.status.itemCancelled}</option>
-              </select>
+              </Select>
               <input
                 className={`${inputClass} col-span-2 sm:col-span-3 lg:col-span-6`}
                 placeholder={t.order.qualityNotePlaceholder}
@@ -987,12 +988,21 @@ export function OrderDetailPanel({
               <button
                 type="submit"
                 disabled={busy}
-                className="btn-accent col-span-2 inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 lg:col-span-2"
+                className="btn-accent col-span-2 inline-flex h-9 items-center justify-center gap-1 rounded-md px-3 text-xs font-medium transition disabled:opacity-50 lg:col-span-2"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.75} />
                 {t.order.addSku}
               </button>
             </form>
+          </div>
+
+          {/* Optional Order Receipts / Bill Screenshots */}
+          <div className="border-t border-border pt-4">
+            <AttachmentGallery
+              entityType="purchase_order"
+              entityId={orderId}
+              compact
+            />
           </div>
         </div>
       )}

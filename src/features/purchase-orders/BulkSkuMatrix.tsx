@@ -105,17 +105,17 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
   }
 
   const inputCls =
-    "w-full rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-xs text-[#1f1d1b] focus:border-[var(--accent)] focus:outline-none dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee]";
+    "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-foreground focus:border-[var(--accent)] focus:outline-none";
 
   return (
     <form
       onSubmit={handleCommit}
-      className="mt-3 space-y-3 rounded-xl border border-accent-soft bg-[#faf7f4] p-4 dark:bg-[#1f1d1a]"
+      className="mt-3 space-y-3 rounded-xl border border-accent-soft bg-surface-subtle p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Grid3X3 className="h-4 w-4 text-accent" strokeWidth={1.75} />
-          <h5 className="text-xs font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+          <h5 className="text-xs font-semibold text-foreground">
             {lang === "en"
               ? "Bulk SKU Matrix (Color × Size)"
               : "Tạo hàng loạt biến thể SKU (Màu × Size)"}
@@ -124,7 +124,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
         <button
           type="button"
           onClick={onClose}
-          className="rounded p-1 text-[#756d65] hover:bg-[#ece7e1] dark:hover:bg-[#2a2723]"
+          className="rounded p-1 text-muted hover:bg-surface-hover hover:bg-surface-hover"
         >
           <X className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>
@@ -159,7 +159,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
 
       {/* Color selector chips */}
       <div className="space-y-1.5">
-        <p className="text-[11px] font-medium text-[#5e5750] dark:text-[#a8a097]">
+        <p className="text-[11px] font-medium text-subtle">
           {lang === "en" ? "Colors" : "Chọn nhiều Màu"}
         </p>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -173,7 +173,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
                 className={`rounded-md px-2 py-0.5 text-xs transition ${
                   active
                     ? "btn-accent font-medium"
-                    : "border border-[#dbd4cc] bg-white text-[#4a4540] hover:bg-[#f0ebe5] dark:border-[#35312c] dark:bg-[#141311] dark:text-[#c7c0b8]"
+                    : "border border-border-strong bg-surface text-subtle hover:bg-surface-hover"
                 }`}
               >
                 {c}
@@ -182,7 +182,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
           })}
           <div className="inline-flex items-center gap-1">
             <input
-              className="w-32 rounded-md border border-[#dbd4cc] bg-white px-2 py-0.5 text-xs dark:border-[#35312c] dark:bg-[#141311]"
+              className="w-32 rounded-md border border-border-strong bg-surface px-2 py-0.5 text-xs"
               placeholder={lang === "en" ? "+ Custom colors..." : "+ Màu khác (phẩy)..."}
               value={customColor}
               onChange={(e) => setCustomColor(e.target.value)}
@@ -196,7 +196,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
             <button
               type="button"
               onClick={addCustomColor}
-              className="rounded-md border border-[#dbd4cc] bg-white px-2 py-0.5 text-xs hover:bg-[#f0ebe5] dark:border-[#35312c] dark:bg-[#141311]"
+              className="rounded-md border border-border-strong bg-surface px-2 py-0.5 text-xs hover:bg-surface-hover"
             >
               <Plus className="h-3 w-3" />
             </button>
@@ -207,7 +207,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
       {/* Size selector chips */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-medium text-[#5e5750] dark:text-[#a8a097]">
+          <span className="text-[11px] font-medium text-subtle">
             Size:
           </span>
           {prefs.presetSizes.map((s) => {
@@ -220,7 +220,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
                 className={`rounded-md px-2 py-0.5 text-xs transition ${
                   active
                     ? "btn-accent font-medium"
-                    : "border border-[#dbd4cc] bg-white text-[#4a4540] hover:bg-[#f0ebe5] dark:border-[#35312c] dark:bg-[#141311] dark:text-[#c7c0b8]"
+                    : "border border-border-strong bg-surface text-subtle hover:bg-surface-hover"
                 }`}
               >
                 {s}
@@ -228,14 +228,14 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
             );
           })}
         </div>
-        <label className="inline-flex items-center gap-1.5 text-[11px] text-[#5e5750] dark:text-[#a8a097]">
+        <label className="inline-flex items-center gap-1.5 text-[11px] text-subtle">
           <span>{lang === "en" ? "Default qty/cell:" : "SL mặc định/ô:"}</span>
           <input
             type="number"
             min={0}
             value={defaultQty}
             onChange={(e) => setDefaultQty(e.target.value)}
-            className="w-14 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-center text-xs tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+            className="w-14 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-center text-xs tabular-nums"
           />
         </label>
       </div>
@@ -244,7 +244,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#e7e2dc] text-[11px] text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
+            <tr className="border-b border-border text-[11px] text-muted">
               <th className="py-1.5 pr-2 font-medium">{lang === "en" ? "Color \\ Size" : "Màu \\ Size"}</th>
               {sizes.map((s) => (
                 <th key={s} className="px-1.5 py-1.5 text-center font-medium">
@@ -253,10 +253,10 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#ece7e1] dark:divide-[#2a2724]">
+          <tbody className="divide-y divide-border divide-border">
             {colors.map((c) => (
               <tr key={c || "__none"}>
-                <td className="py-1.5 pr-2 font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+                <td className="py-1.5 pr-2 font-medium text-foreground">
                   {c || (lang === "en" ? "(No color)" : "(Mặc định)")}
                 </td>
                 {sizes.map((s) => {
@@ -271,7 +271,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
                         onChange={(e) =>
                           setCellQty((prev) => ({ ...prev, [key]: e.target.value }))
                         }
-                        className="w-14 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-center text-xs tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                        className="w-14 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-center text-xs tabular-nums"
                       />
                     </td>
                   );
@@ -283,7 +283,7 @@ export function BulkSkuMatrix({ orderId, onClose, onAdded }: BulkSkuMatrixProps)
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <span className="text-xs text-[#6f6861] tabular-nums dark:text-[#9c948b]">
+        <span className="text-xs text-muted tabular-nums">
           {lang === "en"
             ? `${activeItems.length} SKU lines · ${totalUnits} total units`
             : `${activeItems.length} dòng SKU · tổng ${totalUnits} cái`}

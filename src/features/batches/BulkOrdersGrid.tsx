@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ClipboardPaste, Plus, Save, Trash2, X } from "lucide-react";
+import { Select } from "@/components/ui/Select";
 import { TrackingCode } from "@/features/batches/api";
 import { bulkCreatePurchaseOrders } from "@/features/purchase-orders/api";
 import { useI18n } from "@/lib/i18n";
@@ -187,21 +188,21 @@ export function BulkOrdersGrid({
   }
 
   const cellCls =
-    "w-full rounded border border-[#dbd4cc] bg-white px-2 py-1 text-xs text-[#1f1d1b] focus:border-[var(--accent)] focus:outline-none dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee]";
+    "w-full rounded border border-border-strong bg-surface px-2 py-1 text-xs text-foreground focus:border-[var(--accent)] focus:outline-none";
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="mt-3 space-y-3 rounded-xl border border-accent-soft bg-[#faf7f4] p-4 dark:bg-[#1f1d1a]"
+      className="mt-3 space-y-3 rounded-xl border border-accent-soft bg-surface-subtle p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+          <h4 className="text-sm font-semibold text-foreground">
             {lang === "en"
               ? `Bulk Add Shop Orders (${rows.length} rows)`
               : `Nhập nhanh nhiều đơn shop (${rows.length} dòng)`}
           </h4>
-          <p className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+          <p className="text-xs text-muted">
             {lang === "en"
               ? `Auto-estimates ${prefs.defaultFxFeePercent}% FX fee from Paid VND. Press Tab across cells or paste TSV from Sheets.`
               : `Tự gợi ý phí chuyển đổi ${prefs.defaultFxFeePercent}% từ Tiền TT. Nhấn Tab chuyển ô hoặc dán nhiều dòng từ Sheet.`}
@@ -209,19 +210,21 @@ export function BulkOrdersGrid({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={defaultStatus}
-            onChange={(e) => setDefaultStatus(e.target.value)}
-            className="rounded-lg border border-[#dbd4cc] bg-white px-2 py-1 text-xs dark:border-[#35312c] dark:bg-[#141311]"
-          >
-            <option value="ordered">{lang === "en" ? "Status: Ordered" : "Trạng thái: Đã đặt"}</option>
-            <option value="in_transit">{lang === "en" ? "Status: In transit" : "Trạng thái: Đang về"}</option>
-            <option value="received">{lang === "en" ? "Status: Received" : "Trạng thái: Đã nhận"}</option>
-          </select>
+          <div className="w-44">
+            <Select
+              uiSize="sm"
+              value={defaultStatus}
+              onChange={(e) => setDefaultStatus(e.target.value)}
+            >
+              <option value="ordered">{lang === "en" ? "Status: Ordered" : "Trạng thái: Đã đặt"}</option>
+              <option value="in_transit">{lang === "en" ? "Status: In transit" : "Trạng thái: Đang về"}</option>
+              <option value="received">{lang === "en" ? "Status: Received" : "Trạng thái: Đã nhận"}</option>
+            </Select>
+          </div>
           <button
             type="button"
             onClick={() => setRows((p) => [...p, emptyRow(defaultTc)])}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1 text-xs font-medium dark:border-[#35312c] dark:bg-[#1a1917]"
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             {lang === "en" ? "Add row" : "Thêm dòng"}
@@ -229,7 +232,7 @@ export function BulkOrdersGrid({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#756d65] hover:bg-[#ece7e1] dark:hover:bg-[#2a2723]"
+            className="rounded-lg p-1 text-muted hover:bg-surface-hover hover:bg-surface-hover"
           >
             <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
@@ -238,7 +241,7 @@ export function BulkOrdersGrid({
 
       {/* Quick paste box */}
       <div className="flex items-center gap-2">
-        <ClipboardPaste className="h-3.5 w-3.5 shrink-0 text-[#756d65]" strokeWidth={1.75} />
+        <ClipboardPaste className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={1.75} />
         <textarea
           rows={1}
           onPaste={handlePaste}
@@ -249,7 +252,7 @@ export function BulkOrdersGrid({
               ? "Paste tab-separated rows here (Shop | OrderCode | Product | Color | Size | Qty | Paid VND | Orig ¥ | Voucher ¥ | Note)"
               : "Click vào đây và nhấn Cmd/Ctrl+V để dán nhiều dòng từ Sheet (Shop | Mã đơn | Tên SP | Màu | Size | SL | Tiền TT ₫ | Giá gốc ¥ | Voucher ¥ | Note)"
           }
-          className="w-full resize-none rounded-lg border border-dashed border-[#cfc6bc] bg-white/70 px-2.5 py-1.5 text-xs text-[#6f6861] focus:border-[var(--accent)] focus:outline-none dark:border-[#3a3632] dark:bg-[#141311]/70 dark:text-[#9c948b]"
+          className="w-full resize-none rounded-lg border border-dashed border-border-strong bg-surface/70 px-2.5 py-1.5 text-xs text-muted focus:border-[var(--accent)] focus:outline-none"
         />
       </div>
 
@@ -262,7 +265,7 @@ export function BulkOrdersGrid({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#e7e2dc] text-[11px] text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
+            <tr className="border-b border-border text-[11px] text-muted">
               <th className="py-1.5 pr-1.5 font-medium w-28">Shop</th>
               <th className="py-1.5 pr-1.5 font-medium w-32">{lang === "en" ? "Order code" : "Mã đơn"}</th>
               <th className="py-1.5 pr-1.5 font-medium w-44">{lang === "en" ? "Product" : "Tên SP"}</th>
@@ -277,7 +280,7 @@ export function BulkOrdersGrid({
               <th className="py-1.5 w-7" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#ece7e1] dark:divide-[#2a2724]">
+          <tbody className="divide-y divide-border divide-border">
             {rows.map((r, idx) => (
               <tr key={idx}>
                 <td className="py-1 pr-1.5">
@@ -318,7 +321,7 @@ export function BulkOrdersGrid({
                     type="button"
                     onClick={() => setRows((p) => p.filter((_, i) => i !== idx))}
                     disabled={rows.length <= 1}
-                    className="rounded p-1 text-[#8c847b] hover:text-red-700 disabled:opacity-30"
+                    className="rounded p-1 text-muted hover:text-red-700 disabled:opacity-30"
                   >
                     <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>
@@ -333,7 +336,7 @@ export function BulkOrdersGrid({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg border border-[#dbd4cc] px-3 py-1.5 text-xs font-medium dark:border-[#35312c]"
+          className="rounded-lg border border-border-strong px-3 py-1.5 text-xs font-medium"
         >
           {lang === "en" ? "Cancel" : "Hủy"}
         </button>

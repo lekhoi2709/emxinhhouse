@@ -10,6 +10,14 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { DateTimePicker } from "@/components/ui/DateTimePicker";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import {
+  ResizableTh,
+  TableColGroup,
+  TableLayoutPicker,
+} from "@/components/ui/TableControls";
 import {
   CashflowEntry,
   CashflowResponse,
@@ -19,6 +27,7 @@ import {
 } from "@/features/cashflow/api";
 import { extractErrorMessage, formatShortDate, formatVnd, parseVnd } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { TableColumnSpec, useTableLayout } from "@/lib/tableLayout";
 
 const CATEGORIES = [
   { id: "packaging", vi: "Bao bì / Túi gói", en: "Packaging" },
@@ -60,6 +69,20 @@ export function CashflowView() {
   const [occurredAt, setOccurredAt] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [dragCol, setDragCol] = useState<string | null>(null);
+
+  const cfColumnSpecs = useMemo<TableColumnSpec[]>(
+    () => [
+      { key: "date", label: lang === "en" ? "Date" : "Ngày", defaultWidth: 110, minWidth: 85 },
+      { key: "type", label: lang === "en" ? "Type" : "Loại", defaultWidth: 96, minWidth: 76 },
+      { key: "category", label: lang === "en" ? "Category" : "Danh mục", defaultWidth: 165, minWidth: 110, locked: true },
+      { key: "source", label: lang === "en" ? "Source" : "Nguồn", defaultWidth: 145, minWidth: 100 },
+      { key: "note", label: lang === "en" ? "Note" : "Diễn giải", defaultWidth: 240, minWidth: 120 },
+      { key: "amount", label: lang === "en" ? "Amount" : "Số tiền", defaultWidth: 145, minWidth: 105, align: "right" },
+    ],
+    [lang]
+  );
+  const cfLayout = useTableLayout("cashflow_ledger", cfColumnSpecs);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -188,10 +211,10 @@ export function CashflowView() {
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-[#1f1d1b] dark:text-[#f5f2ee]">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">
             {lang === "en" ? "Cashflow Ledger" : "Sổ thu chi"}
           </h2>
-          <p className="mt-0.5 text-sm text-[#6f6861] dark:text-[#9c948b]">
+          <p className="mt-0.5 text-sm text-muted">
             {lang === "en"
               ? "Auto-synced with retail sales and import orders, plus manual operating entries."
               : "Tự động tổng hợp từ đơn bán lẻ & đơn nhập hàng, kèm các khoản thu chi ngoài phát sinh."}
@@ -218,8 +241,8 @@ export function CashflowView() {
 
       {/* Reconciled KPI Strip */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#e7e2dc] bg-white px-4 py-3.5 dark:border-[#2c2925] dark:bg-[#191816]">
-          <div className="flex items-center justify-between text-xs text-[#6f6861] dark:text-[#9c948b]">
+        <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+          <div className="flex items-center justify-between text-xs text-muted">
             <span>{lang === "en" ? "Total Income" : "Tổng Thu"}</span>
             <ArrowDownLeft className="h-4 w-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
           </div>
@@ -227,15 +250,15 @@ export function CashflowView() {
             +{formatVnd(visibleSummary.income)}
           </p>
           {data && !search.trim() && (
-            <p className="mt-1 text-[11px] text-[#8a8279] tabular-nums dark:text-[#867e75]">
+            <p className="mt-1 text-[11px] text-muted tabular-nums">
               {lang === "en" ? "Retail" : "Bán lẻ"}: {formatVnd(data.summary.sales_income_vnd)} ·{" "}
               {lang === "en" ? "Manual" : "Thủ công"}: {formatVnd(data.summary.manual_income_vnd)}
             </p>
           )}
         </div>
 
-        <div className="rounded-xl border border-[#e7e2dc] bg-white px-4 py-3.5 dark:border-[#2c2925] dark:bg-[#191816]">
-          <div className="flex items-center justify-between text-xs text-[#6f6861] dark:text-[#9c948b]">
+        <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+          <div className="flex items-center justify-between text-xs text-muted">
             <span>{lang === "en" ? "Total Expense" : "Tổng Chi"}</span>
             <ArrowUpRight className="h-4 w-4 text-rose-600 dark:text-rose-400" strokeWidth={1.75} />
           </div>
@@ -243,29 +266,29 @@ export function CashflowView() {
             -{formatVnd(visibleSummary.expense)}
           </p>
           {data && !search.trim() && (
-            <p className="mt-1 text-[11px] text-[#8a8279] tabular-nums dark:text-[#867e75]">
+            <p className="mt-1 text-[11px] text-muted tabular-nums">
               {lang === "en" ? "Imports" : "Nhập hàng"}: {formatVnd(data.summary.purchase_expense_vnd)} ·{" "}
               {lang === "en" ? "Manual" : "Thủ công"}: {formatVnd(data.summary.manual_expense_vnd)}
             </p>
           )}
         </div>
 
-        <div className="rounded-xl border border-[#e7e2dc] bg-white px-4 py-3.5 dark:border-[#2c2925] dark:bg-[#191816]">
-          <div className="flex items-center justify-between text-xs text-[#6f6861] dark:text-[#9c948b]">
+        <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
+          <div className="flex items-center justify-between text-xs text-muted">
             <span>{lang === "en" ? "Net Cashflow" : "Dòng tiền ròng"}</span>
             <Wallet className="h-4 w-4 text-accent" strokeWidth={1.75} />
           </div>
           <p
             className={`mt-1.5 text-xl font-semibold tracking-tight tabular-nums ${
               visibleSummary.net >= 0
-                ? "text-[#1f1d1b] dark:text-[#f5f2ee]"
+                ? "text-foreground"
                 : "text-rose-700 dark:text-rose-400"
             }`}
           >
             {visibleSummary.net >= 0 ? "+" : ""}
             {formatVnd(visibleSummary.net)}
           </p>
-          <p className="mt-1 text-[11px] text-[#8a8279] dark:text-[#867e75]">
+          <p className="mt-1 text-[11px] text-muted">
             {filteredEntries.length} {lang === "en" ? "entries matching filter" : "giao dịch theo bộ lọc"}
           </p>
         </div>
@@ -289,20 +312,20 @@ export function CashflowView() {
       {showForm && (
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-[#e0d9d0] bg-white p-4 shadow-xs dark:border-[#322e2a] dark:bg-[#191816]"
+          className="rounded-2xl border border-border bg-surface p-4 shadow-xs"
         >
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+            <h3 className="text-sm font-semibold text-foreground">
               {lang === "en" ? "New Manual Cashflow Entry" : "Ghi khoản thu / chi thủ công"}
             </h3>
-            <div className="inline-flex rounded-lg border border-[#e0d9d0] bg-[#f5f2ee] p-0.5 dark:border-[#322e2a] dark:bg-[#23211e]">
+            <div className="inline-flex rounded-lg border border-border bg-surface-subtle p-0.5">
               <button
                 type="button"
                 onClick={() => setEntryType("expense")}
                 className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
                   entryType === "expense"
-                    ? "bg-white text-rose-700 shadow-xs dark:bg-[#191816] dark:text-rose-400"
-                    : "text-[#6f6861] dark:text-[#9c948b]"
+                    ? "bg-surface text-rose-700 shadow-xs dark:text-rose-400"
+                    : "text-muted"
                 }`}
               >
                 {lang === "en" ? "Expense (-)" : "Khoản Chi (-)"}
@@ -312,8 +335,8 @@ export function CashflowView() {
                 onClick={() => setEntryType("income")}
                 className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
                   entryType === "income"
-                    ? "bg-white text-emerald-700 shadow-xs dark:bg-[#191816] dark:text-emerald-400"
-                    : "text-[#6f6861] dark:text-[#9c948b]"
+                    ? "bg-surface text-emerald-700 shadow-xs dark:text-emerald-400"
+                    : "text-muted"
                 }`}
               >
                 {lang === "en" ? "Income (+)" : "Khoản Thu (+)"}
@@ -322,74 +345,71 @@ export function CashflowView() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
+            <div className="space-y-1.5 text-xs">
+              <span className="block h-4 font-medium text-muted">
                 {lang === "en" ? "Category" : "Danh mục"}
               </span>
-              <select
+              <Select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-2 text-xs text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {lang === "en" ? c.en : c.vi}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </div>
 
-            <label className="space-y-1 text-xs">
-              <span className="flex items-center justify-between font-medium text-[#5c554e] dark:text-[#b5aea6]">
-                <span>{lang === "en" ? "Amount (VND)" : "Số tiền (₫)"}</span>
+            <div className="space-y-1.5 text-xs">
+              <span className="flex h-4 items-center justify-between font-medium text-muted">
+                <span>{lang === "en" ? "Amount (₫)" : "Số tiền (₫)"}</span>
                 {parsedPreview > 0 && (
                   <span className="font-mono text-[11px] text-accent">
                     {formatVnd(parsedPreview)}
                   </span>
                 )}
               </span>
-              <input
+              <Input
                 type="text"
                 inputMode="numeric"
                 required
                 placeholder="150000"
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
-                className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-2 font-mono text-xs text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                className="font-mono"
               />
-            </label>
+            </div>
 
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
-                {lang === "en" ? "Date (optional)" : "Ngày phát sinh (tuỳ chọn)"}
+            <div className="space-y-1.5 text-xs">
+              <span className="block h-4 font-medium text-muted">
+                {lang === "en" ? "Date" : "Ngày phát sinh"}
               </span>
-              <input
-                type="date"
+              <DateTimePicker
+                mode="date"
                 value={occurredAt}
-                onChange={(e) => setOccurredAt(e.target.value)}
-                className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-2 text-xs text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
+                onChange={setOccurredAt}
               />
-            </label>
+            </div>
 
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-[#5c554e] dark:text-[#b5aea6]">
-                {lang === "en" ? "Note" : "Diễn giải / Ghi chú"}
+            <div className="space-y-1.5 text-xs">
+              <span className="block h-4 font-medium text-muted">
+                {lang === "en" ? "Note" : "Diễn giải"}
               </span>
-              <input
+              <Input
                 type="text"
-                placeholder={lang === "en" ? "e.g., Bought zip bags" : "VD: Mua túi zip & tag mác"}
+                placeholder={lang === "en" ? "e.g., Zip bags" : "VD: Mua túi zip & tag mác"}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full rounded-lg border border-[#ddd6ce] bg-[#faf9f7] px-2.5 py-2 text-xs text-[#1f1d1b] outline-none focus:border-[#a89f96] dark:border-[#35312c] dark:bg-[#131210] dark:text-[#f5f2ee]"
               />
-            </label>
+            </div>
           </div>
 
           <div className="mt-3 flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
@@ -413,7 +433,7 @@ export function CashflowView() {
       {/* Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex h-9 items-center rounded-md border border-zinc-200 bg-zinc-100/80 p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
             {(["all", "income", "expense"] as const).map((t) => (
               <button
                 key={t}
@@ -421,8 +441,8 @@ export function CashflowView() {
                 onClick={() => setTypeFilter(t)}
                 className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
                   typeFilter === t
-                    ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-zinc-50"
-                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    ? "bg-surface text-foreground shadow-2xs"
+                    : "text-muted hover:text-foreground"
                 }`}
               >
                 {t === "all"
@@ -440,63 +460,75 @@ export function CashflowView() {
             ))}
           </div>
 
-          <select
-            value={sourceFilter}
-            onChange={(e) =>
-              setSourceFilter(
-                e.target.value as "all" | "manual" | "sales_order" | "purchase_order"
-              )
-            }
-            className="h-9 rounded-md border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 outline-none dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
-          >
-            <option value="all">{lang === "en" ? "All sources" : "Tất cả nguồn"}</option>
-            <option value="manual">{lang === "en" ? "Manual entries" : "Ghi thủ công"}</option>
-            <option value="sales_order">{lang === "en" ? "Retail sales" : "Đơn bán lẻ"}</option>
-            <option value="purchase_order">{lang === "en" ? "Import orders" : "Đơn nhập hàng"}</option>
-          </select>
+          <div className="w-40">
+            <Select
+              value={sourceFilter}
+              onChange={(e) =>
+                setSourceFilter(
+                  e.target.value as "all" | "manual" | "sales_order" | "purchase_order"
+                )
+              }
+            >
+              <option value="all">{lang === "en" ? "All sources" : "Tất cả nguồn"}</option>
+              <option value="manual">{lang === "en" ? "Manual entries" : "Ghi thủ công"}</option>
+              <option value="sales_order">{lang === "en" ? "Retail sales" : "Đơn bán lẻ"}</option>
+              <option value="purchase_order">{lang === "en" ? "Import orders" : "Đơn nhập hàng"}</option>
+            </Select>
+          </div>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
-            strokeWidth={1.75}
-          />
-          <input
-            ref={searchRef}
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={lang === "en" ? "Search note, category (/)..." : "Tìm ghi chú, danh mục (/)..."}
-            className="h-9 w-full rounded-md border border-zinc-200 bg-white pl-8 pr-3 text-xs text-zinc-950 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-50"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+              strokeWidth={1.75}
+            />
+            <input
+              ref={searchRef}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={lang === "en" ? "Search note, category (/)..." : "Tìm ghi chú, danh mục (/)..."}
+              className="h-9 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-none focus:border-accent"
+            />
+          </div>
+          <TableLayoutPicker layout={cfLayout} />
         </div>
       </div>
 
       {/* Ledger Table */}
-      <div className="overflow-hidden rounded-2xl border border-[#e7e2dc] bg-white dark:border-[#2c2925] dark:bg-[#191816]">
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table
+            style={{ width: `${cfLayout.totalWidth + 44}px`, minWidth: "100%" }}
+            className="table-fixed border-collapse text-left text-xs"
+          >
+            <TableColGroup layout={cfLayout} trailingActionWidth={44} />
             <thead>
-              <tr className="border-b border-[#ece7e1] bg-[#faf8f5] text-[11px] font-semibold text-[#6f6861] dark:border-[#2b2825] dark:bg-[#1d1b18] dark:text-[#9c948b]">
-                <th className="px-4 py-2.5">{lang === "en" ? "Date" : "Ngày"}</th>
-                <th className="px-3 py-2.5">{lang === "en" ? "Type" : "Loại"}</th>
-                <th className="px-3 py-2.5">{lang === "en" ? "Category" : "Danh mục"}</th>
-                <th className="px-3 py-2.5">{lang === "en" ? "Source" : "Nguồn"}</th>
-                <th className="px-3 py-2.5">{lang === "en" ? "Note" : "Diễn giải"}</th>
-                <th className="px-4 py-2.5 text-right">{lang === "en" ? "Amount" : "Số tiền"}</th>
-                <th className="w-10 px-3 py-2.5"></th>
+              <tr className="border-b border-border bg-surface-subtle text-[11px] font-semibold text-muted">
+                {cfLayout.visibleColumns.map((col) => (
+                  <ResizableTh
+                    key={col.key}
+                    column={col}
+                    layout={cfLayout}
+                    draggingKey={dragCol}
+                    onDragKeyChange={setDragCol}
+                    className="px-3.5 py-2.5"
+                  />
+                ))}
+                <th className="w-11 px-2 py-2.5"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#f1ece6] dark:divide-[#262320]">
+            <tbody className="divide-y divide-border">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-[#756d65] dark:text-[#9c948b]">
+                  <td colSpan={cfLayout.visibleColumns.length + 1} className="px-4 py-8 text-center text-muted">
                     {lang === "en" ? "Loading ledger..." : "Đang tải sổ thu chi..."}
                   </td>
                 </tr>
               ) : filteredEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#756d65] dark:text-[#9c948b]">
+                  <td colSpan={cfLayout.visibleColumns.length + 1} className="px-4 py-10 text-center text-muted">
                     {lang === "en"
                       ? "No cashflow entries yet. Record a manual entry or create a sale/import."
                       : "Chưa có giao dịch thu chi nào khớp bộ lọc."}
@@ -508,71 +540,100 @@ export function CashflowView() {
                   return (
                     <tr
                       key={`${row.source}-${row.id}`}
-                      className="transition hover:bg-[#faf8f5] dark:hover:bg-[#1f1d1a]"
+                      className="transition hover:bg-surface-hover"
                     >
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[#5e5750] tabular-nums dark:text-[#b5aea6]">
-                        {formatShortDate(row.occurred_at)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                            isIncome
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                              : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
-                          }`}
-                        >
-                          {isIncome ? (
-                            <ArrowDownLeft className="h-3 w-3" strokeWidth={2} />
-                          ) : (
-                            <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
-                          )}
-                          {isIncome
-                            ? lang === "en"
-                              ? "Income"
-                              : "Thu"
-                            : lang === "en"
-                              ? "Expense"
-                              : "Chi"}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
-                        {categoryLabel(row.category, lang)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        <span className="rounded-md border border-[#e3ddd6] bg-[#f7f4f0] px-1.5 py-0.5 text-[10.5px] text-[#6b645c] dark:border-[#322e2a] dark:bg-[#23211e] dark:text-[#a8a097]">
-                          {row.source === "manual"
-                            ? lang === "en"
-                              ? "Manual"
-                              : "Thủ công"
-                            : row.source === "sales_order"
-                              ? lang === "en"
-                                ? "Auto · Sale"
-                                : "Tự động · Bán lẻ"
-                              : lang === "en"
-                                ? "Auto · Import"
-                                : "Tự động · Nhập hàng"}
-                        </span>
-                      </td>
-                      <td className="max-w-xs truncate px-3 py-2.5 text-[#5c554e] dark:text-[#b5aea6]">
-                        {row.note ?? "—"}
-                      </td>
-                      <td
-                        className={`whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums ${
-                          isIncome
-                            ? "text-emerald-700 dark:text-emerald-400"
-                            : "text-rose-700 dark:text-rose-400"
-                        }`}
-                      >
-                        {isIncome ? "+" : "-"}
-                        {formatVnd(row.amount_vnd)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
+                      {cfLayout.visibleColumns.map((col) => {
+                        switch (col.key) {
+                          case "date":
+                            return (
+                              <td key={col.key} className="truncate whitespace-nowrap px-3.5 py-2.5 text-subtle tabular-nums">
+                                {formatShortDate(row.occurred_at)}
+                              </td>
+                            );
+                          case "type":
+                            return (
+                              <td key={col.key} className="whitespace-nowrap px-3.5 py-2.5">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                    isIncome
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                      : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                                  }`}
+                                >
+                                  {isIncome ? (
+                                    <ArrowDownLeft className="h-3 w-3" strokeWidth={2} />
+                                  ) : (
+                                    <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+                                  )}
+                                  {isIncome
+                                    ? lang === "en"
+                                      ? "Income"
+                                      : "Thu"
+                                    : lang === "en"
+                                      ? "Expense"
+                                      : "Chi"}
+                                </span>
+                              </td>
+                            );
+                          case "category":
+                            return (
+                              <td key={col.key} className="truncate whitespace-nowrap px-3.5 py-2.5 font-medium text-foreground">
+                                {categoryLabel(row.category, lang)}
+                              </td>
+                            );
+                          case "source":
+                            return (
+                              <td key={col.key} className="truncate whitespace-nowrap px-3.5 py-2.5">
+                                <span className="rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 text-[10.5px] text-muted">
+                                  {row.source === "manual"
+                                    ? lang === "en"
+                                      ? "Manual"
+                                      : "Thủ công"
+                                    : row.source === "sales_order"
+                                      ? lang === "en"
+                                        ? "Auto · Sale"
+                                        : "Tự động · Bán lẻ"
+                                      : lang === "en"
+                                        ? "Auto · Import"
+                                        : "Tự động · Nhập hàng"}
+                                </span>
+                              </td>
+                            );
+                          case "note":
+                            return (
+                              <td
+                                key={col.key}
+                                title={row.note ?? undefined}
+                                className="truncate px-3.5 py-2.5 text-subtle"
+                              >
+                                {row.note ?? "—"}
+                              </td>
+                            );
+                          case "amount":
+                            return (
+                              <td
+                                key={col.key}
+                                className={`truncate whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums ${
+                                  isIncome
+                                    ? "text-emerald-700 dark:text-emerald-400"
+                                    : "text-rose-700 dark:text-rose-400"
+                                }`}
+                              >
+                                {isIncome ? "+" : "-"}
+                                {formatVnd(row.amount_vnd)}
+                              </td>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
+                      <td className="px-2 py-2.5 text-right">
                         {row.source === "manual" && (
                           <button
                             type="button"
                             onClick={() => handleDelete(row)}
                             title={lang === "en" ? "Delete manual entry" : "Xoá giao dịch thủ công"}
-                            className="rounded-md p-1 text-[#8c847b] hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                           </button>
