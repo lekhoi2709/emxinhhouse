@@ -3,6 +3,11 @@
 All notable changes to **emxinh.house** are documented in this file.
 Pre-release builds (`v0.x.y`) are intended for boutique testing and feedback ahead of `v1.0.0`.
 
+## [0.3.3] — 2026-12-31 (Pre-release)
+
+### Fixed
+- Always show the close (`X`) button on the Settings modal and allow dismissing via backdrop click, `Esc`, or `⌘/Ctrl + ,` even before a local data folder is configured.
+
 ## [0.3.2] — 2026-12-31 (Pre-release)
 
 ### Added
