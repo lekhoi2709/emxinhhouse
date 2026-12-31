@@ -317,7 +317,8 @@ const vi = {
     title: "Import & Export Excel",
     subtitle: "Nhập file .xlsx (Google Sheet cũ 6 đợt hoặc Excel) qua bước xem trước & đối chiếu, tự sao lưu DB trước khi ghi.",
     step1Title: "1. Chọn file Excel (.xlsx)",
-    step1Desc: "Hỗ trợ trực tiếp file tải về từ Google Sheet (các sheet ĐỢT 1..N). Tự nhận diện dòng gộp ô, đơn hủy và cột ship 1688.",
+    step1Desc:
+      "Hỗ trợ cả 2 file Google Sheet: File chi tiết (ĐỢT 1..N, tự đọc bảng cân nặng 1688, dòng gộp ô & đơn hủy) và File Bảng tổng hợp (tự ghép thời gian đặt/nhận từng kiện con 1-1, 6-2...).",
     pickFile: "Chọn file .xlsx",
     parsing: "Đang phân tích file Excel...",
     step2Title: "2. Xem trước & Đối chiếu trước khi lưu",
@@ -660,7 +661,8 @@ const en: typeof vi = {
     title: "Import & Export Excel",
     subtitle: "Import .xlsx files (legacy Google Sheets or Excel) with preview & mapping, auto-backing up SQLite before committing.",
     step1Title: "1. Pick an Excel file (.xlsx)",
-    step1Desc: "Directly supports Google Sheets exports (sheets ĐỢT 1..N). Auto-detects merged continuation rows, cancelled orders, and 1688 shipping columns.",
+    step1Desc:
+      "Supports both Google Sheets: Detail workbook (ĐỢT 1..N, auto-detects 1688 weight tables, merged rows & cancelled orders) and Overview workbook (syncs sub-batch parcel dates like 1-1, 6-2).",
     pickFile: "Choose .xlsx file",
     parsing: "Parsing Excel workbook...",
     step2Title: "2. Preview & Review before committing",

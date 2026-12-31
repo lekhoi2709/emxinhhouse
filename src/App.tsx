@@ -1,32 +1,124 @@
 import { useEffect, useState } from "react";
-import { NavSection, Sidebar } from "@/components/ui/Sidebar";
+import { CommandPalette } from "@/components/ui/CommandPalette";
+import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
+import {
+  NavSection,
+  SIDEBAR_DEFAULT_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  Sidebar,
+  WORKSPACE_DEFAULT_SECTION,
+  WorkspaceId,
+} from "@/components/ui/Sidebar";
 import { BatchesView } from "@/features/batches/BatchesView";
+import { CalculatorView } from "@/features/calculator/CalculatorView";
+import { CashflowView } from "@/features/cashflow/CashflowView";
 import { ImportsView } from "@/features/imports/ImportsView";
 import { InventoryView } from "@/features/inventory/InventoryView";
 import { ProductsView } from "@/features/products/ProductsView";
 import { SalesView } from "@/features/sales/SalesView";
-import { SettingsView } from "@/features/settings/SettingsView";
+import { SettingsModal } from "@/features/settings/SettingsModal";
 import { getWorkspaceStatus } from "@/features/settings/api";
 import { useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
+const WORKSPACE_STORAGE_KEY = "emxinhhouse-active-workspace";
+const SIDEBAR_COLLAPSED_KEY = "emxinhhouse-sidebar-collapsed";
+const SIDEBAR_WIDTH_KEY = "emxinhhouse-sidebar-width";
+
+function loadWorkspaceId(): WorkspaceId {
+  if (typeof window === "undefined") return "warehouse";
+  const v = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+  if (v === "warehouse" || v === "catalog" || v === "finance") return v;
+  return "warehouse";
+}
+
+function loadSidebarCollapsed(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
+}
+
+function loadSidebarWidth(): number {
+  if (typeof window === "undefined") return SIDEBAR_DEFAULT_WIDTH;
+  const parsed = Number.parseInt(
+    window.localStorage.getItem(SIDEBAR_WIDTH_KEY) ?? "",
+    10
+  );
+  if (!Number.isFinite(parsed)) return SIDEBAR_DEFAULT_WIDTH;
+  return Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, parsed));
+}
+
+const WORKSPACE_SECTIONS: Record<WorkspaceId, NavSection[]> = {
+  warehouse: ["batches", "inventory", "sales", "imports", "calculator"],
+  catalog: ["products", "calculator"],
+  finance: ["cashflow", "sales", "calculator"],
+};
+
 export default function App() {
   const { mode, setMode } = useTheme();
   const { t } = useI18n();
-  const [section, setSection] = useState<NavSection>("batches");
+  const [workspace, setWorkspace] = useState<WorkspaceId>(loadWorkspaceId);
+  const [section, setSection] = useState<NavSection>(
+    WORKSPACE_DEFAULT_SECTION[loadWorkspaceId()]
+  );
   const [workspaceReady, setWorkspaceReady] = useState<boolean>(false);
   const [checking, setChecking] = useState<boolean>(true);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    loadSidebarCollapsed
+  );
+  const [sidebarWidth, setSidebarWidth] = useState<number>(loadSidebarWidth);
+
+  function handleToggleSidebar(next?: boolean) {
+    setSidebarCollapsed((prev) => {
+      const value = typeof next === "boolean" ? next : !prev;
+      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(value));
+      return value;
+    });
+  }
+
+  function handleSidebarWidthChange(nextWidth: number) {
+    setSidebarWidth(nextWidth);
+    window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(nextWidth));
+  }
+
+  function handleSelectWorkspace(nextWs: WorkspaceId) {
+    setWorkspace(nextWs);
+    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, nextWs);
+    setSection(WORKSPACE_DEFAULT_SECTION[nextWs]);
+  }
+
+  function handleNavigate(nextSection: NavSection, nextWs?: WorkspaceId) {
+    if (nextWs) {
+      setWorkspace(nextWs);
+      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, nextWs);
+    }
+    setSection(nextSection);
+  }
 
   async function checkWorkspace() {
     try {
       const ws = await getWorkspaceStatus();
       setWorkspaceReady(ws.configured);
       if (!ws.configured) {
-        setSection("settings");
+        setSettingsOpen(true);
       }
     } catch {
       setWorkspaceReady(false);
-      setSection("settings");
+      setSettingsOpen(true);
     } finally {
       setChecking(false);
     }
@@ -37,32 +129,106 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const sections: NavSection[] = [
-      "batches",
-      "products",
-      "inventory",
-      "sales",
-      "imports",
-      "settings",
-    ];
     function onKeyDown(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      const idx = Number.parseInt(e.key, 10) - 1;
-      if (idx < 0 || idx >= sections.length) return;
-      const target = sections[idx];
-      if (!workspaceReady && target !== "settings") return;
-      e.preventDefault();
-      setSection(target);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        setSettingsOpen(false);
+        setPaletteOpen((v) => !v);
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setShortcutsOpen(false);
+        setSettingsOpen((v) => (workspaceReady ? !v : true));
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        handleToggleSidebar();
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key === "/") {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setSettingsOpen(false);
+        setShortcutsOpen((v) => !v);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (paletteOpen) {
+          setPaletteOpen(false);
+          return;
+        }
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        if (settingsOpen && workspaceReady) {
+          setSettingsOpen(false);
+          return;
+        }
+      }
+
+      if (settingsOpen) return;
+
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        const idx = Number.parseInt(e.key, 10) - 1;
+        const activeList = WORKSPACE_SECTIONS[workspace];
+        if (idx >= 0 && idx < activeList.length && workspaceReady) {
+          e.preventDefault();
+          setSection(activeList[idx]);
+          return;
+        }
+      }
+
+      if (isTypingTarget(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+      } else if (e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("emxinh:new"));
+      } else if (e.key === "/") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("emxinh:search"));
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [workspaceReady]);
+  }, [workspace, workspaceReady, paletteOpen, shortcutsOpen, settingsOpen]);
 
   function renderContent() {
     if (checking) {
       return (
         <div className="py-12 text-sm text-[#6f6861] dark:text-[#9c948b]">
           {t.app.loadingWorkspace}
+        </div>
+      );
+    }
+
+    if (!workspaceReady) {
+      return (
+        <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+          <p className="text-sm font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+            {t.settings.firstTimeTitle}
+          </p>
+          <p className="mt-1 max-w-md text-xs text-[#6f6861] dark:text-[#9c948b]">
+            {t.settings.folderDesc}
+          </p>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="btn-accent mt-4 rounded-xl px-4 py-2 text-xs font-semibold"
+          >
+            {t.settings.initAndUse}
+          </button>
         </div>
       );
     }
@@ -78,33 +244,59 @@ export default function App() {
         return <SalesView />;
       case "imports":
         return <ImportsView />;
-      case "settings":
-        return (
-          <div className="max-w-3xl space-y-4">
-            <header className="mb-2">
-              <h2 className="text-xl font-semibold tracking-tight text-[#1f1d1b] dark:text-[#f5f2ee]">
-                {t.settings.pageTitle}
-              </h2>
-              <p className="mt-1 text-sm text-[#6f6861] dark:text-[#9c948b]">
-                {t.settings.pageSubtitle}
-              </p>
-            </header>
-            <SettingsView onWorkspaceReady={() => setWorkspaceReady(true)} />
-          </div>
-        );
+      case "cashflow":
+        return <CashflowView />;
+      case "calculator":
+        return <CalculatorView />;
     }
   }
 
   return (
-    <div className="flex min-h-screen bg-[#faf9f7] text-[#1f1d1b] dark:bg-[#121110] dark:text-[#f5f2ee]">
+    <div className="flex min-h-screen bg-white text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
       <Sidebar
+        workspace={workspace}
+        onSelectWorkspace={handleSelectWorkspace}
         active={section}
         onSelect={setSection}
         workspaceConfigured={workspaceReady}
-        themeMode={mode}
-        onThemeChange={setMode}
+        settingsOpen={settingsOpen}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenPalette={() => setPaletteOpen(true)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleSidebar}
+        width={sidebarWidth}
+        onWidthChange={handleSidebarWidthChange}
       />
       <main className="flex-1 overflow-x-hidden px-7 py-6">{renderContent()}</main>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        workspaceConfigured={workspaceReady}
+        onWorkspaceReady={() => {
+          setWorkspaceReady(true);
+          setSettingsOpen(false);
+        }}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        workspaceReady={workspaceReady}
+        onNavigate={handleNavigate}
+        onOpenSettings={() => setSettingsOpen(true)}
+        themeMode={mode}
+        onThemeChange={setMode}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => handleToggleSidebar()}
+      />
+
+      <ShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }
