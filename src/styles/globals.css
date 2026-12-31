@@ -2,25 +2,175 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ============================================================================
+ * Single Source of Truth — emxinh.house Semantic Color Palette (shadcn/ui Zinc)
+ * Change any token here to update the entire application consistently.
+ * ============================================================================ */
 :root {
+  /* Core surfaces & text */
+  --bg: #ffffff;
+  --fg: #09090b;
+  --surface: #ffffff;
+  --surface-subtle: #f4f4f5;
+  --surface-hover: #f4f4f5;
+  --sidebar-bg: #fafafa;
+
+  /* Hairline borders */
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+
+  /* Text hierarchy */
+  --muted: #71717a;
+  --subtle: #52525b;
+
+  /* Primary Accent (Default: Chic Rose) */
   --accent: #9f3b49;
   --accent-hover: #87303d;
+  --accent-fg: #ffffff;
   --accent-text: #9f3b49;
   --accent-soft: rgba(159, 59, 73, 0.08);
   --accent-border: rgba(159, 59, 73, 0.35);
+
+  /* Semantic feedback */
+  --success: #047857;
+  --warning: #b45309;
+  --danger: #be123c;
 }
 
 html.dark {
+  /* Core surfaces & text */
+  --bg: #09090b;
+  --fg: #fafafa;
+  --surface: #111113;
+  --surface-subtle: #18181b;
+  --surface-hover: #222226;
+  --sidebar-bg: #0c0c0e;
+
+  /* Hairline borders */
+  --border: #27272a;
+  --border-strong: #3f3f46;
+
+  /* Text hierarchy */
+  --muted: #a1a1aa;
+  --subtle: #d4d4d8;
+
+  /* Primary Accent (Default: Chic Rose Dark) */
   --accent: #d16071;
   --accent-hover: #bc4f60;
+  --accent-fg: #ffffff;
   --accent-text: #ea8e9c;
   --accent-soft: rgba(234, 142, 156, 0.12);
   --accent-border: rgba(234, 142, 156, 0.42);
+
+  /* Semantic feedback */
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #fb7185;
 }
 
+/* ============================================================================
+ * Curated Surface Palettes (Light + Dark pairs, selectable in Settings)
+ * ============================================================================ */
+html[data-surface="blush"] {
+  --bg: #fdf8f9;
+  --surface: #ffffff;
+  --surface-subtle: #f7ecef;
+  --surface-hover: #f3e4e8;
+  --sidebar-bg: #faf2f4;
+  --border: #ecdce0;
+  --border-strong: #dfc7cd;
+}
+html.dark[data-surface="blush"] {
+  --bg: #130f12;
+  --surface: #1b1519;
+  --surface-subtle: #241c21;
+  --surface-hover: #2d2329;
+  --sidebar-bg: #161114;
+  --border: #32272e;
+  --border-strong: #463741;
+}
+
+html[data-surface="cream"] {
+  --bg: #faf6f0;
+  --surface: #fffdf9;
+  --surface-subtle: #f3ece2;
+  --surface-hover: #ece3d6;
+  --sidebar-bg: #f6f0e7;
+  --border: #e6ddd0;
+  --border-strong: #d5c8b7;
+}
+html.dark[data-surface="cream"] {
+  --bg: #141210;
+  --surface: #1c1916;
+  --surface-subtle: #25211d;
+  --surface-hover: #2f2a25;
+  --sidebar-bg: #171512;
+  --border: #312c26;
+  --border-strong: #453e36;
+}
+
+html[data-surface="matcha"] {
+  --bg: #f5f9f6;
+  --surface: #ffffff;
+  --surface-subtle: #e9f2ec;
+  --surface-hover: #dfece3;
+  --sidebar-bg: #eef5f0;
+  --border: #d7e6dc;
+  --border-strong: #c0d7c8;
+}
+html.dark[data-surface="matcha"] {
+  --bg: #0e1411;
+  --surface: #141d18;
+  --surface-subtle: #1c2821;
+  --surface-hover: #24332a;
+  --sidebar-bg: #111814;
+  --border: #26362c;
+  --border-strong: #374d40;
+}
+
+html[data-surface="sky"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-subtle: #e8eff8;
+  --surface-hover: #dde7f4;
+  --sidebar-bg: #eef3fa;
+  --border: #d8e2ef;
+  --border-strong: #c1d1e6;
+}
+html.dark[data-surface="sky"] {
+  --bg: #0c111a;
+  --surface: #121a26;
+  --surface-subtle: #1a2434;
+  --surface-hover: #222f43;
+  --sidebar-bg: #0f1520;
+  --border: #253348;
+  --border-strong: #354865;
+}
+
+html[data-surface="lavender"] {
+  --bg: #f8f6fc;
+  --surface: #ffffff;
+  --surface-subtle: #efeaf8;
+  --surface-hover: #e6def4;
+  --sidebar-bg: #f3effa;
+  --border: #e1d9ee;
+  --border-strong: #cec2e2;
+}
+html.dark[data-surface="lavender"] {
+  --bg: #110f19;
+  --surface: #181524;
+  --surface-subtle: #221e32;
+  --surface-hover: #2b263f;
+  --sidebar-bg: #14121f;
+  --border: #2f2a44;
+  --border-strong: #433c5f;
+}
+
+/* Accent Theme Presets (selected in Settings) */
 html[data-accent="wine"] {
   --accent: #7f2940;
   --accent-hover: #671f33;
+  --accent-fg: #ffffff;
   --accent-text: #7f2940;
   --accent-soft: rgba(127, 41, 64, 0.08);
   --accent-border: rgba(127, 41, 64, 0.35);
@@ -28,6 +178,7 @@ html[data-accent="wine"] {
 html.dark[data-accent="wine"] {
   --accent: #b84b68;
   --accent-hover: #a13d58;
+  --accent-fg: #ffffff;
   --accent-text: #ea8ea6;
   --accent-soft: rgba(234, 142, 166, 0.12);
   --accent-border: rgba(234, 142, 166, 0.45);
@@ -36,6 +187,7 @@ html.dark[data-accent="wine"] {
 html[data-accent="sage"] {
   --accent: #3d6b56;
   --accent-hover: #305644;
+  --accent-fg: #ffffff;
   --accent-text: #3d6b56;
   --accent-soft: rgba(61, 107, 86, 0.08);
   --accent-border: rgba(61, 107, 86, 0.35);
@@ -43,6 +195,7 @@ html[data-accent="sage"] {
 html.dark[data-accent="sage"] {
   --accent: #4d8a6e;
   --accent-hover: #3f755c;
+  --accent-fg: #ffffff;
   --accent-text: #86c9a9;
   --accent-soft: rgba(134, 201, 169, 0.12);
   --accent-border: rgba(134, 201, 169, 0.45);
@@ -51,6 +204,7 @@ html.dark[data-accent="sage"] {
 html[data-accent="slate"] {
   --accent: #18181b;
   --accent-hover: #27272a;
+  --accent-fg: #ffffff;
   --accent-text: #18181b;
   --accent-soft: rgba(24, 24, 27, 0.07);
   --accent-border: rgba(24, 24, 27, 0.3);
@@ -58,9 +212,31 @@ html[data-accent="slate"] {
 html.dark[data-accent="slate"] {
   --accent: #e4e4e7;
   --accent-hover: #d4d4d8;
+  --accent-fg: #09090b;
   --accent-text: #f4f4f5;
   --accent-soft: rgba(244, 244, 245, 0.1);
   --accent-border: rgba(244, 244, 245, 0.35);
+}
+
+/* Expose semantic tokens as first-class Tailwind v4 utilities */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-hover: var(--surface-hover);
+  --color-sidebar: var(--sidebar-bg);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
 }
 
 @layer base {
@@ -75,18 +251,53 @@ html.dark[data-accent="slate"] {
   }
 
   body {
-    background-color: #ffffff;
-    color: #09090b;
+    background-color: var(--bg);
+    color: var(--fg);
   }
 
-  html.dark body {
-    background-color: #09090b;
-    color: #fafafa;
+  select,
+  select option {
+    background-color: var(--surface);
+    color: var(--fg);
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Keep table headers and numeric cells crisp on a single line */
+table th {
+  white-space: nowrap;
+}
+
+table td.tabular-nums {
+  white-space: nowrap;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #emxinh-printable-invoice,
+  #emxinh-printable-invoice * {
+    visibility: visible;
+  }
+  #emxinh-printable-invoice {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 24px;
+    background: #ffffff !important;
+    color: #09090b !important;
+    box-shadow: none !important;
+    border: none !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
 }
 
 /* Compact spreadsheet-like density mode */
@@ -100,11 +311,8 @@ html[data-density="compact"] table td {
 /* Unified shadcn-style primary button */
 .btn-accent {
   background-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg);
   border: 1px solid transparent;
-}
-html.dark[data-accent="slate"] .btn-accent {
-  color: #09090b;
 }
 .btn-accent:hover {
   background-color: var(--accent-hover);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  BookOpen,
   Check,
   CheckCircle2,
   Database,
@@ -16,7 +17,13 @@ import {
   X,
 } from "lucide-react";
 import { Lang, useI18n } from "@/lib/i18n";
-import { AccentTheme, DensityMode, usePreferences } from "@/lib/preferences";
+import {
+  AccentTheme,
+  CustomPaletteOverrides,
+  DensityMode,
+  SurfaceThemePreset,
+  usePreferences,
+} from "@/lib/preferences";
 import { ThemeMode, useTheme } from "@/lib/theme";
 import {
   BackupInfo,
@@ -96,6 +103,7 @@ interface SettingsModalProps {
   workspaceConfigured: boolean;
   onWorkspaceReady: () => void;
   onOpenShortcuts: () => void;
+  onOpenOnboarding: () => void;
 }
 
 export function SettingsModal({
@@ -104,10 +112,17 @@ export function SettingsModal({
   workspaceConfigured,
   onWorkspaceReady,
   onOpenShortcuts,
+  onOpenOnboarding,
 }: SettingsModalProps) {
   const { t, lang, setLang } = useI18n();
-  const { mode, setMode } = useTheme();
-  const { prefs, updatePrefs, resetPrefs } = usePreferences();
+  const { mode, setMode, isDark } = useTheme();
+  const {
+    prefs,
+    updatePrefs,
+    updateCustomColor,
+    resetCustomColors,
+    resetPrefs,
+  } = usePreferences();
 
   const [tab, setTab] = useState<SettingsTab>(
     workspaceConfigured ? "appearance" : "storage"
@@ -272,6 +287,64 @@ export function SettingsModal({
     { id: "slate", label: lang === "en" ? "Monochrome" : "Đen trắng", swatch: "#18181b" },
   ];
 
+  const surfacePresets: {
+    id: SurfaceThemePreset;
+    label: string;
+    lightBg: string;
+    lightSubtle: string;
+    darkBg: string;
+    darkSubtle: string;
+  }[] = [
+    { id: "default", label: "Zinc", lightBg: "#ffffff", lightSubtle: "#f4f4f5", darkBg: "#09090b", darkSubtle: "#18181b" },
+    { id: "blush", label: "Blush", lightBg: "#fdf8f9", lightSubtle: "#f7ecef", darkBg: "#130f12", darkSubtle: "#241c21" },
+    { id: "cream", label: lang === "en" ? "Cream" : "Kem ấm", lightBg: "#faf6f0", lightSubtle: "#f3ece2", darkBg: "#141210", darkSubtle: "#25211d" },
+    { id: "matcha", label: "Matcha", lightBg: "#f5f9f6", lightSubtle: "#e9f2ec", darkBg: "#0e1411", darkSubtle: "#1c2821" },
+    { id: "sky", label: lang === "en" ? "Mist" : "Xanh nhạt", lightBg: "#f4f7fb", lightSubtle: "#e8eff8", darkBg: "#0c111a", darkSubtle: "#1a2434" },
+    { id: "lavender", label: lang === "en" ? "Lilac" : "Tím nhạt", lightBg: "#f8f6fc", lightSubtle: "#efeaf8", darkBg: "#110f19", darkSubtle: "#221e32" },
+  ];
+
+  const activeColorMode: "light" | "dark" = isDark ? "dark" : "light";
+  const activeCustom =
+    activeColorMode === "dark" ? prefs.customDark : prefs.customLight;
+  const hasCustomColors = Object.keys(activeCustom).length > 0;
+
+  const customColorFields: {
+    key: keyof CustomPaletteOverrides;
+    label: string;
+    fallback: string;
+  }[] = [
+    {
+      key: "accent",
+      label: lang === "en" ? "Primary Accent" : "Màu chủ đạo",
+      fallback: activeColorMode === "dark" ? "#d16071" : "#9f3b49",
+    },
+    {
+      key: "bg",
+      label: lang === "en" ? "Main Background" : "Nền chính",
+      fallback: activeColorMode === "dark" ? "#09090b" : "#ffffff",
+    },
+    {
+      key: "surface",
+      label: lang === "en" ? "Card / Table Surface" : "Nền thẻ / bảng",
+      fallback: activeColorMode === "dark" ? "#111113" : "#ffffff",
+    },
+    {
+      key: "surfaceSubtle",
+      label: lang === "en" ? "Secondary / Subtle" : "Màu phụ (Secondary)",
+      fallback: activeColorMode === "dark" ? "#18181b" : "#f4f4f5",
+    },
+    {
+      key: "sidebar",
+      label: lang === "en" ? "Sidebar" : "Thanh menu",
+      fallback: activeColorMode === "dark" ? "#0c0c0e" : "#fafafa",
+    },
+    {
+      key: "border",
+      label: lang === "en" ? "Border" : "Đường viền",
+      fallback: activeColorMode === "dark" ? "#27272a" : "#e4e4e7",
+    },
+  ];
+
   const densities: { id: DensityMode; label: string }[] = [
     { id: "comfortable", label: lang === "en" ? "Comfortable" : "Thoáng" },
     { id: "compact", label: lang === "en" ? "Compact" : "Gọn" },
@@ -294,12 +367,12 @@ export function SettingsModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[min(620px,86vh)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl sm:flex-row dark:border-zinc-800 dark:bg-zinc-950"
+        className="flex h-[min(640px,88vh)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl sm:flex-row"
       >
         {/* Left Navigation Rail */}
-        <aside className="flex shrink-0 flex-row items-center justify-between gap-1 border-b border-zinc-200 bg-zinc-50/70 px-3 py-2.5 sm:w-48 sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:py-4 dark:border-zinc-800 dark:bg-zinc-900/40">
+        <aside className="flex shrink-0 flex-row items-center justify-between gap-1 border-b border-border bg-sidebar px-3 py-2.5 sm:w-48 sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:py-4">
           <div className="hidden px-2 pb-3 sm:block">
-            <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+            <h2 className="text-sm font-semibold text-foreground">
               {t.nav.settings}
             </h2>
           </div>
@@ -315,8 +388,8 @@ export function SettingsModal({
                   onClick={() => setTab(item.id)}
                   className={`flex h-9 items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors ${
                     active
-                      ? "bg-zinc-200/80 font-medium text-zinc-950 dark:bg-zinc-800 dark:text-zinc-50"
-                      : "text-zinc-600 hover:bg-zinc-200/50 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
+                      ? "bg-surface-subtle font-medium text-foreground"
+                      : "text-subtle hover:bg-surface-hover hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -326,28 +399,41 @@ export function SettingsModal({
             })}
           </nav>
 
-          <div className="hidden border-t border-zinc-200 pt-2.5 sm:block dark:border-zinc-800">
+          <div className="hidden space-y-0.5 border-t border-border pt-2.5 sm:block">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenOnboarding();
+              }}
+              className="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">
+                {lang === "en" ? "User guide" : "Hướng dẫn dùng"}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenShortcuts();
               }}
-              className="flex h-8 w-full items-center justify-between rounded-md px-2.5 text-xs text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              className="flex h-8 w-full items-center justify-between rounded-md px-2.5 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               <span className="inline-flex items-center gap-2">
                 <Keyboard className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>{lang === "en" ? "Shortcuts" : "Phím tắt"}</span>
               </span>
-              <kbd className="font-mono text-[10px] text-zinc-400">?</kbd>
+              <kbd className="font-mono text-[10px] text-muted">?</kbd>
             </button>
           </div>
         </aside>
 
         {/* Right Pane */}
         <div className="flex min-h-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 px-6 dark:border-zinc-800">
-            <h3 className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+          <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-6">
+            <h3 className="text-sm font-semibold text-foreground">
               {!workspaceConfigured && tab === "storage"
                 ? t.settings.firstTimeTitle
                 : activeTabMeta.label}
@@ -357,7 +443,7 @@ export function SettingsModal({
                 type="button"
                 onClick={onClose}
                 aria-label={lang === "en" ? "Close settings" : "Đóng cài đặt"}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
@@ -366,13 +452,13 @@ export function SettingsModal({
 
           <div className="flex-1 overflow-y-auto px-6 py-5">
             {tab === "appearance" && (
-              <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
+              <div className="divide-y divide-border">
                 {/* Theme */}
                 <div className="pb-5">
-                  <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                  <p className="text-[13px] font-medium text-foreground">
                     {lang === "en" ? "Theme" : "Chế độ hiển thị"}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 text-xs text-muted">
                     {lang === "en"
                       ? "Choose light, dark, or match your system."
                       : "Chọn nền sáng, nền tối hoặc theo cài đặt máy."}
@@ -388,18 +474,18 @@ export function SettingsModal({
                           onClick={() => setMode(opt.value)}
                           className={`rounded-lg border p-2 text-left transition-colors ${
                             selected
-                              ? "border-zinc-900 bg-zinc-50 dark:border-zinc-200 dark:bg-zinc-900"
-                              : "border-zinc-200 bg-white hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:border-zinc-700"
+                              ? "border-accent-soft bg-accent-soft"
+                              : "border-border bg-surface hover:border-border-strong hover:bg-surface-hover"
                           }`}
                         >
                           <ThemePreview mode={opt.value} />
-                          <div className="flex items-center justify-between text-xs font-medium text-zinc-900 dark:text-zinc-100">
+                          <div className="flex items-center justify-between text-xs font-medium text-foreground">
                             <span className="inline-flex items-center gap-1.5">
-                              <Icon className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" strokeWidth={1.75} />
+                              <Icon className="h-3.5 w-3.5 text-muted" strokeWidth={1.75} />
                               {opt.label}
                             </span>
                             {selected && (
-                              <Check className="h-3.5 w-3.5 text-zinc-900 dark:text-zinc-100" strokeWidth={2} />
+                              <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
                             )}
                           </div>
                         </button>
@@ -408,23 +494,69 @@ export function SettingsModal({
                   </div>
                 </div>
 
+                {/* Surface Palette Presets */}
+                <div className="py-5">
+                  <p className="text-[13px] font-medium text-foreground">
+                    {lang === "en" ? "Surface palette" : "Bảng màu nền"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {lang === "en"
+                      ? "Applies harmoniously to both Light and Dark modes."
+                      : "Phối màu nền, thẻ và thanh menu hài hoà cho cả Sáng lẫn Tối."}
+                  </p>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {surfacePresets.map((p) => {
+                      const active = prefs.surfacePreset === p.id && !hasCustomColors;
+                      const swBg = activeColorMode === "dark" ? p.darkBg : p.lightBg;
+                      const swSub = activeColorMode === "dark" ? p.darkSubtle : p.lightSubtle;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            updatePrefs({ surfacePreset: p.id });
+                            resetCustomColors(activeColorMode);
+                          }}
+                          className={`flex h-9 items-center justify-between rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                            active
+                              ? "border-accent-soft bg-accent-soft text-foreground"
+                              : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <span className="inline-flex h-4 w-6 overflow-hidden rounded border border-border-strong">
+                              <span className="w-1/2" style={{ backgroundColor: swBg }} />
+                              <span className="w-1/2" style={{ backgroundColor: swSub }} />
+                            </span>
+                            <span className="truncate">{p.label}</span>
+                          </span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Accent */}
                 <div className="py-5">
-                  <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
-                    {lang === "en" ? "Accent" : "Màu nhấn"}
+                  <p className="text-[13px] font-medium text-foreground">
+                    {lang === "en" ? "Accent color" : "Màu nhấn chủ đạo"}
                   </p>
                   <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {accents.map((a) => {
-                      const active = prefs.accent === a.id;
+                      const active = prefs.accent === a.id && !activeCustom.accent;
                       return (
                         <button
                           key={a.id}
                           type="button"
-                          onClick={() => updatePrefs({ accent: a.id })}
+                          onClick={() => {
+                            updatePrefs({ accent: a.id });
+                            updateCustomColor(activeColorMode, "accent", undefined);
+                          }}
                           className={`flex h-9 items-center justify-between rounded-md border px-2.5 text-xs font-medium transition-colors ${
                             active
-                              ? "border-zinc-900 bg-zinc-50 text-zinc-950 dark:border-zinc-200 dark:bg-zinc-900 dark:text-zinc-50"
-                              : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                              ? "border-accent-soft bg-accent-soft text-foreground"
+                              : "border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
                           }`}
                         >
                           <span className="inline-flex items-center gap-2">
@@ -434,8 +566,84 @@ export function SettingsModal({
                             />
                             <span className="truncate">{a.label}</span>
                           </span>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />}
+                          {active && <Check className="h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2} />}
                         </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Full Custom Color Pickers (per active Light / Dark mode) */}
+                <div className="py-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[13px] font-medium text-foreground">
+                        {lang === "en"
+                          ? `Custom colors (${activeColorMode === "dark" ? "Dark" : "Light"} mode)`
+                          : `Tự phối màu (${activeColorMode === "dark" ? "Chế độ Tối" : "Chế độ Sáng"})`}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {lang === "en"
+                          ? "Pick your own primary, background, card, secondary, and sidebar colors."
+                          : "Tuỳ chọn riêng màu chủ đạo, nền chính, thẻ, màu phụ và thanh menu."}
+                      </p>
+                    </div>
+                    {hasCustomColors && (
+                      <button
+                        type="button"
+                        onClick={() => resetCustomColors(activeColorMode)}
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border-strong bg-surface px-2.5 text-[11px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                      >
+                        <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                        {lang === "en" ? "Reset colors" : "Đặt lại màu"}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {customColorFields.map((field) => {
+                      const val = activeCustom[field.key];
+                      const displayHex = val ?? field.fallback;
+                      return (
+                        <div
+                          key={field.key}
+                          className="flex h-10 items-center justify-between gap-2 rounded-md border border-border bg-surface px-2.5 text-xs"
+                        >
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <input
+                              type="color"
+                              value={displayHex}
+                              onChange={(e) =>
+                                updateCustomColor(
+                                  activeColorMode,
+                                  field.key,
+                                  e.target.value
+                                )
+                              }
+                              className="h-5 w-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-[11.5px] font-medium text-foreground">
+                                {field.label}
+                              </p>
+                              <p className="font-mono text-[10px] uppercase text-muted">
+                                {val ?? (lang === "en" ? "Auto" : "Mặc định")}
+                              </p>
+                            </div>
+                          </label>
+                          {val && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCustomColor(activeColorMode, field.key, undefined)
+                              }
+                              title={lang === "en" ? "Reset" : "Đặt lại"}
+                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-foreground"
+                            >
+                              <X className="h-3 w-3" strokeWidth={2} />
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -444,14 +652,14 @@ export function SettingsModal({
                 {/* Language */}
                 <div className="flex flex-wrap items-center justify-between gap-3 py-4">
                   <div>
-                    <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                    <p className="text-[13px] font-medium text-foreground">
                       {lang === "en" ? "Language" : "Ngôn ngữ"}
                     </p>
-                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-0.5 text-xs text-muted">
                       {lang === "en" ? "Applies immediately." : "Đổi trực tiếp không cần khởi động lại."}
                     </p>
                   </div>
-                  <div className="inline-flex h-9 items-center rounded-md border border-zinc-200 bg-zinc-100/80 p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5">
                     {languages.map((opt) => {
                       const active = lang === opt.value;
                       return (
@@ -461,8 +669,8 @@ export function SettingsModal({
                           onClick={() => setLang(opt.value)}
                           className={`inline-flex h-full items-center rounded-[5px] px-3 text-xs font-medium transition-colors ${
                             active
-                              ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-zinc-50"
-                              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                              ? "bg-surface text-foreground shadow-2xs"
+                              : "text-muted hover:text-foreground"
                           }`}
                         >
                           {opt.label}
@@ -475,16 +683,16 @@ export function SettingsModal({
                 {/* Table Density */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
                   <div>
-                    <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                    <p className="text-[13px] font-medium text-foreground">
                       {lang === "en" ? "Table density" : "Mật độ bảng"}
                     </p>
-                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-0.5 text-xs text-muted">
                       {lang === "en"
                         ? "Compact fits more rows on screen."
                         : "Chế độ gọn hiển thị nhiều dòng hơn trên một màn hình."}
                     </p>
                   </div>
-                  <div className="inline-flex h-9 items-center rounded-md border border-zinc-200 bg-zinc-100/80 p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+                  <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5">
                     {densities.map((d) => {
                       const active = prefs.density === d.id;
                       return (
@@ -494,8 +702,8 @@ export function SettingsModal({
                           onClick={() => updatePrefs({ density: d.id })}
                           className={`inline-flex h-full items-center rounded-[5px] px-3 text-xs font-medium transition-colors ${
                             active
-                              ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-zinc-50"
-                              : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                              ? "bg-surface text-foreground shadow-2xs"
+                              : "text-muted hover:text-foreground"
                           }`}
                         >
                           {d.label}
@@ -508,13 +716,13 @@ export function SettingsModal({
             )}
 
             {tab === "defaults" && (
-              <div className="divide-y divide-zinc-200/80 dark:divide-zinc-800/80">
+              <div className="divide-y divide-border">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
                   <div className="max-w-sm">
-                    <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                    <p className="text-[13px] font-medium text-foreground">
                       {lang === "en" ? "FX conversion fee" : "Phí chuyển đổi ngoại tệ"}
                     </p>
-                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-0.5 text-xs text-muted">
                       {lang === "en"
                         ? "Suggested rate on new purchase orders."
                         : "Tỷ lệ gợi ý khi tạo đơn nhập hàng mới."}
@@ -535,18 +743,18 @@ export function SettingsModal({
                           ),
                         })
                       }
-                      className="h-9 w-24 rounded-md border border-zinc-200 bg-white px-3 text-right text-sm tabular-nums text-zinc-950 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-600"
+                      className="h-9 w-24 rounded-md border border-border-strong bg-surface px-3 text-right text-sm tabular-nums text-foreground outline-none focus:border-accent"
                     />
-                    <span className="text-xs text-zinc-500">%</span>
+                    <span className="text-xs text-muted">%</span>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4 py-4">
                   <div className="max-w-sm">
-                    <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                    <p className="text-[13px] font-medium text-foreground">
                       {lang === "en" ? "Low-stock alert" : "Cảnh báo sắp hết hàng"}
                     </p>
-                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-0.5 text-xs text-muted">
                       {lang === "en"
                         ? "Flag SKUs at or below this quantity."
                         : "Đánh dấu biến thể có số lượng tồn nhỏ hơn hoặc bằng mức này."}
@@ -566,9 +774,9 @@ export function SettingsModal({
                           ),
                         })
                       }
-                      className="h-9 w-24 rounded-md border border-zinc-200 bg-white px-3 text-right text-sm tabular-nums text-zinc-950 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-600"
+                      className="h-9 w-24 rounded-md border border-border-strong bg-surface px-3 text-right text-sm tabular-nums text-foreground outline-none focus:border-accent"
                     />
-                    <span className="text-xs text-zinc-500">
+                    <span className="text-xs text-muted">
                       {lang === "en" ? "pcs" : "cái"}
                     </span>
                   </div>
@@ -576,10 +784,10 @@ export function SettingsModal({
 
                 <div className="space-y-3 py-4">
                   <div>
-                    <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                    <p className="text-[13px] font-medium text-foreground">
                       {lang === "en" ? "Quick-pick sizes & colors" : "Size & Màu chọn nhanh"}
                     </p>
-                    <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="mt-0.5 text-xs text-muted">
                       {lang === "en"
                         ? "Comma-separated values for bulk SKU entry."
                         : "Cách nhau bằng dấu phẩy, dùng cho bảng nhập nhanh nhiều SKU."}
@@ -588,32 +796,32 @@ export function SettingsModal({
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="space-y-1 text-xs">
-                      <span className="font-medium text-zinc-600 dark:text-zinc-400">
+                      <span className="font-medium text-subtle">
                         {lang === "en" ? "Sizes" : "Size"}
                       </span>
                       <input
                         value={sizesDraft}
                         onChange={(e) => setSizesDraft(e.target.value)}
                         onBlur={commitPresets}
-                        className="h-9 w-full rounded-md border border-zinc-200 bg-white px-3 text-xs text-zinc-950 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+                        className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
                       />
                     </label>
                     <label className="space-y-1 text-xs">
-                      <span className="font-medium text-zinc-600 dark:text-zinc-400">
+                      <span className="font-medium text-subtle">
                         {lang === "en" ? "Colors" : "Màu"}
                       </span>
                       <input
                         value={colorsDraft}
                         onChange={(e) => setColorsDraft(e.target.value)}
                         onBlur={commitPresets}
-                        className="h-9 w-full rounded-md border border-zinc-200 bg-white px-3 text-xs text-zinc-950 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+                        className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
                       />
                     </label>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-4">
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="text-xs text-muted">
                     {lang === "en"
                       ? "Reset appearance and defaults."
                       : "Khôi phục lại cài đặt ban đầu."}
@@ -621,7 +829,7 @@ export function SettingsModal({
                   <button
                     type="button"
                     onClick={resetPrefs}
-                    className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                    className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
                   >
                     {lang === "en" ? "Reset defaults" : "Đặt lại mặc định"}
                   </button>
@@ -632,19 +840,19 @@ export function SettingsModal({
             {tab === "storage" && (
               <div className="space-y-5">
                 {loading && !status ? (
-                  <p className="py-6 text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="py-6 text-xs text-muted">
                     {t.settings.loading}
                   </p>
                 ) : (
                   <>
                     <div className="space-y-2.5">
                       <div>
-                        <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                        <p className="text-[13px] font-medium text-foreground">
                           {status?.configured
                             ? t.settings.folderTitle
                             : t.settings.firstTimeTitle}
                         </p>
-                        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        <p className="mt-0.5 text-xs text-muted">
                           {t.settings.folderDesc}
                         </p>
                       </div>
@@ -658,7 +866,7 @@ export function SettingsModal({
                           value={dataRootInput}
                           onChange={(e) => setDataRootInput(e.target.value)}
                           placeholder="~/EmXinhHouse"
-                          className="h-9 flex-1 rounded-md border border-zinc-200 bg-white px-3 font-mono text-xs text-zinc-950 outline-none focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+                          className="h-9 flex-1 rounded-md border border-border-strong bg-surface px-3 font-mono text-xs text-foreground outline-none focus:border-accent"
                         />
                         <button
                           type="submit"
@@ -688,67 +896,67 @@ export function SettingsModal({
 
                     {status?.configured && status.layout && (
                       <>
-                        <div className="border-t border-zinc-200/80 pt-5 dark:border-zinc-800/80">
+                        <div className="border-t border-border pt-5">
                           <div className="flex items-center justify-between gap-3">
-                            <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                            <p className="text-[13px] font-medium text-foreground">
                               {t.settings.dbStatusTitle}
                             </p>
                             <button
                               type="button"
                               onClick={handleCreateBackup}
                               disabled={busy}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-900"
+                              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
                             >
                               <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
                               {t.settings.backupNow}
                             </button>
                           </div>
 
-                          <dl className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 rounded-lg border border-zinc-200/80 bg-zinc-50/70 px-4 py-3 text-xs dark:border-zinc-800 dark:bg-zinc-900/50">
+                          <dl className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 rounded-lg border border-border bg-surface-subtle/70 px-4 py-3 text-xs">
                             <div>
-                              <dt className="text-zinc-500 dark:text-zinc-400">
+                              <dt className="text-muted">
                                 {t.settings.dbSize}
                               </dt>
-                              <dd className="mt-0.5 font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                              <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
                                 {formatBytes(status.db_size_bytes)}
                               </dd>
                             </div>
                             <div>
-                              <dt className="text-zinc-500 dark:text-zinc-400">
+                              <dt className="text-muted">
                                 {t.settings.tableCount}
                               </dt>
-                              <dd className="mt-0.5 font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                              <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
                                 {status.table_count}
                               </dd>
                             </div>
                             <div>
-                              <dt className="text-zinc-500 dark:text-zinc-400">
+                              <dt className="text-muted">
                                 {t.settings.backupCount}
                               </dt>
-                              <dd className="mt-0.5 font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                              <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
                                 {status.backup_count}
                               </dd>
                             </div>
                           </dl>
 
-                          <div className="mt-2.5 space-y-0.5 font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
+                          <div className="mt-2.5 space-y-0.5 font-mono text-[11px] text-muted">
                             <p className="truncate">DB: {status.layout.db_path}</p>
                             <p className="truncate">Backups: {status.layout.backups_dir}</p>
                             <p className="truncate">Exports: {status.layout.exports_dir}</p>
                           </div>
                         </div>
 
-                        <div className="border-t border-zinc-200/80 pt-5 dark:border-zinc-800/80">
-                          <p className="text-[13px] font-medium text-zinc-950 dark:text-zinc-50">
+                        <div className="border-t border-border pt-5">
+                          <p className="text-[13px] font-medium text-foreground">
                             {t.settings.backupListTitle}
                           </p>
 
                           {backups.length === 0 ? (
-                            <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                            <p className="mt-2 text-xs text-muted">
                               {t.settings.noBackups}
                             </p>
                           ) : (
-                            <ul className="mt-2 divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
+                            <ul className="mt-2 divide-y divide-border">
                               {backups.map((b) => {
                                 const awaitingConfirm = confirmRestore === b.filename;
                                 return (
@@ -757,10 +965,10 @@ export function SettingsModal({
                                     className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
                                   >
                                     <div className="min-w-0">
-                                      <p className="truncate font-mono text-[11.5px] text-zinc-900 dark:text-zinc-100">
+                                      <p className="truncate font-mono text-[11.5px] text-foreground">
                                         {b.filename}
                                       </p>
-                                      <p className="mt-0.5 text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">
+                                      <p className="mt-0.5 text-[11px] tabular-nums text-muted">
                                         {formatUnixTime(b.created_unix_secs, lang)} ·{" "}
                                         {formatBytes(b.size_bytes)}
                                       </p>
@@ -770,7 +978,7 @@ export function SettingsModal({
                                         <button
                                           type="button"
                                           onClick={() => setConfirmRestore(null)}
-                                          className="inline-flex h-7 items-center rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                                          className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
                                         >
                                           {lang === "en" ? "Cancel" : "Huỷ"}
                                         </button>
@@ -788,7 +996,7 @@ export function SettingsModal({
                                         type="button"
                                         onClick={() => setConfirmRestore(b.filename)}
                                         disabled={busy}
-                                        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                                        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
                                       >
                                         <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
                                         {t.settings.restore}

@@ -9,7 +9,7 @@ const vndFormatter = new Intl.NumberFormat("vi-VN");
 
 export function formatVnd(amount: number | null | undefined): string {
   if (amount == null || Number.isNaN(amount)) return "—";
-  return `${vndFormatter.format(Math.round(amount))} ₫`;
+  return `${vndFormatter.format(Math.round(amount))}\u00A0₫`;
 }
 
 export function formatCnyFromFen(fen: number | null | undefined): string {
@@ -56,7 +56,7 @@ export function parseVnd(raw: string): number {
 
 export function formatKgFromGrams(grams: number | null | undefined): string {
   if (grams == null || grams <= 0) return "—";
-  return `${(grams / 1000).toFixed(3).replace(/\.?0+$/, "")} kg`;
+  return `${(grams / 1000).toFixed(3).replace(/\.?0+$/, "")}\u00A0kg`;
 }
 
 export function formatBpsPercent(bps: number | null | undefined): string {
@@ -76,8 +76,8 @@ export function formatWaitDuration(
   const days = Math.floor(diffSecs / 86400);
   const hours = Math.floor((diffSecs % 86400) / 3600);
   const mins = Math.floor((diffSecs % 3600) / 60);
-  if (days > 0) return `${days} ngày ${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
-  return `${hours} giờ ${mins} phút`;
+  if (days > 0) return `${days}\u00A0ngày ${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+  return `${hours}\u00A0giờ ${mins}\u00A0phút`;
 }
 
 export function formatShortDate(iso: string | null | undefined): string {
@@ -110,7 +110,7 @@ export const ORDER_STATUS_CLASS: Record<string, string> = {
   ordered: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60",
   in_transit: "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60",
   received: "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60",
-  cancelled: "bg-stone-100 text-stone-600 border-stone-300 dark:bg-stone-800/60 dark:text-stone-400 dark:border-stone-700",
+  cancelled: "bg-surface-subtle text-muted border-border",
 };
 
 export const PLATFORM_LABEL: Record<string, string> = {
