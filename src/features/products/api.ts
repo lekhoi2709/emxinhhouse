@@ -5,6 +5,7 @@ export interface Product {
   name: string;
   category: string | null;
   description: string | null;
+  cover_image_path: string | null;
   created_at: string;
   updated_at: string;
 }

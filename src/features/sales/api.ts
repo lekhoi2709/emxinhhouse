@@ -9,15 +9,25 @@ export interface SaleItemInput {
 export interface CreateSaleInput {
   sold_at?: string | null;
   discount_vnd?: number | null;
+  customer_id?: number | null;
+  promotion_id?: number | null;
+  payment_method?: "cash" | "transfer" | "card" | "other" | null;
   note?: string | null;
   items: SaleItemInput[];
 }
 
 export interface SaleOrderSummary {
   id: number;
+  invoice_code: string | null;
   sold_at: string;
   total_vnd: number;
   discount_vnd: number;
+  payment_method: string;
+  customer_id: number | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  promotion_id: number | null;
+  promotion_name: string | null;
   note: string | null;
   status: string;
   item_count: number;
