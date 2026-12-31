@@ -104,11 +104,17 @@ jobs:
           name: "emxinh.house ${{ github.ref_name }}"
           draft: true
           prerelease: ${{ startsWith(github.ref_name, 'v0.') || contains(github.ref_name, '-') }}
+          generate_release_notes: true
           body: |
-            Bộ cài đặt desktop chạy hoàn toàn local cho **emxinh.house** (macOS `.dmg` & Windows `.exe` / `.msi`).
+            Local-first desktop installers for **emxinh.house** (**macOS Apple Silicon `.dmg`** & **Windows `.exe` / `.msi`**).
+            All data (SQLite database, optional attachments, backups, and Excel exports) is stored 100% locally in the folder you choose.
 
-            ### Lưu ý mở ứng dụng lần đầu trên macOS (Apple Silicon)
-            Do ứng dụng hiện chưa dùng chứng chỉ Apple Developer trả phí (Notarization), macOS sẽ gắn cờ kiểm dịch (`quarantine`) với file tải qua trình duyệt. Sau khi kéo **emxinh.house.app** vào thư mục **Applications**, mở **Terminal** và chạy đúng 1 lệnh sau rồi mở app bình thường:
+            ### Downloads
+            - **macOS (Apple Silicon):** `emxinh.house_*_aarch64.dmg`
+            - **Windows (64-bit):** `emxinh.house_*_x64-setup.exe` (NSIS installer) or `emxinh.house_*_x64_en-US.msi`
+
+            ### First-time Launch on macOS (Apple Silicon)
+            Because pre-release builds are ad-hoc signed rather than Apple Developer notarized, macOS attaches a browser quarantine flag to downloaded files. After dragging **emxinh.house.app** into **Applications**, run this one-time command in **Terminal** before opening the app:
             ```bash
             xattr -cr /Applications/emxinh.house.app
             ```
