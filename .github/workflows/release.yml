@@ -86,7 +86,7 @@ jobs:
 
   publish-release:
     needs: [build-macos, build-windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.build-macos.result == 'success' || needs.build-windows.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Download built installers
@@ -94,6 +94,9 @@ jobs:
         with:
           path: release-artifacts
           merge-multiple: true
+
+      - name: List downloaded installer files
+        run: find release-artifacts -type f | sort
 
       - name: Create unified GitHub Draft Release
         uses: softprops/action-gh-release@v3
@@ -110,6 +113,6 @@ jobs:
             xattr -cr /Applications/emxinh.house.app
             ```
           files: |
-            release-artifacts/*.dmg
-            release-artifacts/*.exe
-            release-artifacts/*.msi
+            release-artifacts/**/*.dmg
+            release-artifacts/**/*.exe
+            release-artifacts/**/*.msi
