@@ -13,6 +13,8 @@ export interface PurchaseOrder {
   transit_shipping_cny_fen: number;
   transit_shipping_vnd: number;
   weight_g: number | null;
+  actual_weight_g: number | null;
+  dimensions_cm: string | null;
   weight_share_bps: number | null;
   seller_note: string | null;
   created_at: string;
@@ -81,6 +83,29 @@ export interface PurchaseOrderInput {
   transit_shipping_cny_fen?: number | null;
   transit_shipping_vnd?: number | null;
   weight_g?: number | null;
+  actual_weight_g?: number | null;
+  dimensions_cm?: string | null;
+  seller_note?: string | null;
+}
+
+export interface BulkOrderRowInput {
+  tracking_code_id?: number | null;
+  shop_order_code?: string | null;
+  shop_name?: string | null;
+  status?: string | null;
+  paid_vnd: number;
+  payment_fee_vnd?: number | null;
+  domestic_shipping_cny_fen?: number | null;
+  transit_shipping_cny_fen?: number | null;
+  transit_shipping_vnd?: number | null;
+  voucher_cny_fen?: number | null;
+  weight_g?: number | null;
+  product_name?: string | null;
+  color?: string | null;
+  size?: string | null;
+  qty?: number | null;
+  unit_price_cny_fen?: number | null;
+  unit_discounted_cny_fen?: number | null;
   seller_note?: string | null;
 }
 
@@ -94,6 +119,17 @@ export interface AddOrderItemInput {
   order_id: number;
   variant_id?: number | null;
   product_name?: string | null;
+  color?: string | null;
+  size?: string | null;
+  qty: number;
+  unit_price_cny_fen: number;
+  unit_discounted_cny_fen?: number | null;
+  item_status?: string | null;
+  quality_note?: string | null;
+}
+
+export interface BulkOrderItemInput {
+  product_name: string;
   color?: string | null;
   size?: string | null;
   qty: number;
@@ -120,6 +156,18 @@ export const getOrderDetail = (orderId: number) =>
 export const createPurchaseOrder = (input: PurchaseOrderInput) =>
   invokeCommand<PurchaseOrderDetail>("create_purchase_order", { input });
 
+export const bulkCreatePurchaseOrders = (
+  batchId: number,
+  rows: BulkOrderRowInput[]
+) =>
+  invokeCommand<PurchaseOrder[]>("bulk_create_purchase_orders", {
+    batchId,
+    rows,
+  });
+
+export const duplicatePurchaseOrder = (orderId: number) =>
+  invokeCommand<PurchaseOrderDetail>("duplicate_purchase_order", { orderId });
+
 export const updatePurchaseOrder = (orderId: number, input: PurchaseOrderInput) =>
   invokeCommand<PurchaseOrderDetail>("update_purchase_order", { orderId, input });
 
@@ -137,6 +185,12 @@ export const replaceOrderDiscounts = (
 
 export const addOrderItem = (input: AddOrderItemInput) =>
   invokeCommand<PurchaseOrderDetail>("add_order_item", { input });
+
+export const bulkAddOrderItems = (orderId: number, items: BulkOrderItemInput[]) =>
+  invokeCommand<PurchaseOrderDetail>("bulk_add_order_items", {
+    orderId,
+    items,
+  });
 
 export const updateOrderItem = (itemId: number, input: UpdateOrderItemInput) =>
   invokeCommand<PurchaseOrderDetail>("update_order_item", { itemId, input });

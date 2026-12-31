@@ -2,25 +2,35 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Calculator,
   CheckCircle2,
   Clock,
+  Copy,
+  Layers,
+  List,
+  Pencil,
   Plus,
   Scale,
   Store,
+  TableProperties,
   Trash2,
   Truck,
 } from "lucide-react";
+import { ColumnDef, ColumnPicker } from "@/components/ui/ColumnPicker";
 import { OrderDetailPanel } from "@/features/purchase-orders/OrderDetailPanel";
 import {
   PurchaseOrder,
   allocateTrackingShipping,
   createPurchaseOrder,
+  duplicatePurchaseOrder,
   listOrdersByBatch,
 } from "@/features/purchase-orders/api";
 import { useI18n } from "@/lib/i18n";
+import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
 import {
   ORDER_STATUS_CLASS,
   extractErrorMessage,
+  fenToInput,
   formatBpsPercent,
   formatCnyFromFen,
   formatKgFromGrams,
@@ -30,20 +40,30 @@ import {
   parseCnyToFen,
   parseVnd,
 } from "@/lib/format";
+import { BulkOrdersGrid } from "./BulkOrdersGrid";
 import {
   BatchDetail,
+  BatchOverviewRow,
   BatchSummary,
+  TrackingCode,
   addTrackingCode,
   createBatch,
   deleteBatch,
   deleteTrackingCode,
   getBatchDetail,
+  listBatchOverview,
   listBatches,
+  updateBatch,
+  updateTrackingCode,
 } from "./api";
 
 export function BatchesView() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { prefs, isColumnVisible } = usePreferences();
+
+  const [viewMode, setViewMode] = useState<"batches" | "overview">("batches");
   const [batches, setBatches] = useState<BatchSummary[]>([]);
+  const [overviewRows, setOverviewRows] = useState<BatchOverviewRow[]>([]);
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
   const [batchDetail, setBatchDetail] = useState<BatchDetail | null>(null);
@@ -55,7 +75,9 @@ export function BatchesView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Create/Edit batch form
   const [showCreateBatch, setShowCreateBatch] = useState(false);
+  const [editingBatch, setEditingBatch] = useState(false);
   const [bCode, setBCode] = useState("");
   const [bSubBatch, setBSubBatch] = useState("");
   const [bPlatform, setBPlatform] = useState("taobao");
@@ -63,8 +85,14 @@ export function BatchesView() {
   const [bReceivedAt, setBReceivedAt] = useState("");
   const [bDesc, setBDesc] = useState("");
 
+  // Add/Edit tracking code form (with sub_batch, ordered_at, received_at, description)
   const [showAddTracking, setShowAddTracking] = useState(false);
+  const [editingTrackingId, setEditingTrackingId] = useState<number | null>(null);
   const [tcCode, setTcCode] = useState("");
+  const [tcSubBatch, setTcSubBatch] = useState("");
+  const [tcOrderedAt, setTcOrderedAt] = useState("");
+  const [tcReceivedAt, setTcReceivedAt] = useState("");
+  const [tcDesc, setTcDesc] = useState("");
   const [tcTotalWeightG, setTcTotalWeightG] = useState("");
   const [tcTotalShipCny, setTcTotalShipCny] = useState("");
   const [tcTotalShipVnd, setTcTotalShipVnd] = useState("");
@@ -72,7 +100,9 @@ export function BatchesView() {
   const [tcExtraKg, setTcExtraKg] = useState("");
   const [tcTax, setTcTax] = useState("");
 
+  // Single vs Bulk add order
   const [showAddOrder, setShowAddOrder] = useState(false);
+  const [showBulkOrders, setShowBulkOrders] = useState(false);
   const [oShopName, setOShopName] = useState("");
   const [oOrderCode, setOOrderCode] = useState("");
   const [oTrackingId, setOTrackingId] = useState("");
@@ -102,7 +132,9 @@ export function BatchesView() {
     setLoading(true);
     setError(null);
     try {
-      setBatches(await listBatches());
+      const [list, ov] = await Promise.all([listBatches(), listBatchOverview()]);
+      setBatches(list);
+      setOverviewRows(ov);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -133,6 +165,57 @@ export function BatchesView() {
       void refreshSelectedBatch(selectedBatchId);
     }
   }, [selectedBatchId]);
+
+  // Listen to global `N` shortcut
+  useEffect(() => {
+    function onNew() {
+      if (selectedBatchId != null) {
+        setShowBulkOrders(false);
+        setShowAddOrder(true);
+      } else {
+        setShowCreateBatch(true);
+      }
+    }
+    window.addEventListener("emxinh:new", onNew);
+    return () => window.removeEventListener("emxinh:new", onNew);
+  }, [selectedBatchId]);
+
+  function openEditBatchForm() {
+    if (!batchDetail) return;
+    const b = batchDetail.batch;
+    setBCode(b.batch_code);
+    setBSubBatch(b.sub_batch ?? "");
+    setBPlatform(b.platform);
+    setBOrderedAt(b.ordered_at ?? "");
+    setBReceivedAt(b.received_at ?? "");
+    setBDesc(b.description ?? "");
+    setEditingBatch(true);
+  }
+
+  async function handleSaveEditBatch(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedBatchId || !bCode.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await updateBatch(selectedBatchId, {
+        batch_code: bCode.trim(),
+        sub_batch: bSubBatch.trim() || null,
+        platform: bPlatform,
+        ordered_at: bOrderedAt || null,
+        received_at: bReceivedAt || null,
+        description: bDesc.trim() || null,
+      });
+      setEditingBatch(false);
+      await refreshSelectedBatch(selectedBatchId);
+      await refreshBatches();
+      setNotice(lang === "en" ? "Batch updated." : "Đã cập nhật thông tin đợt hàng.");
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleCreateBatch(e: React.FormEvent) {
     e.preventDefault();
@@ -184,7 +267,44 @@ export function BatchesView() {
     }
   }
 
-  async function handleAddTracking(e: React.FormEvent) {
+  function resetTrackingForm() {
+    setEditingTrackingId(null);
+    setTcCode("");
+    setTcSubBatch("");
+    setTcOrderedAt("");
+    setTcReceivedAt("");
+    setTcDesc("");
+    setTcTotalWeightG("");
+    setTcTotalShipCny("");
+    setTcTotalShipVnd("");
+    setTcFirstKg("");
+    setTcExtraKg("");
+    setTcTax("");
+    setShowAddTracking(false);
+  }
+
+  function startEditTracking(tc: TrackingCode) {
+    setEditingTrackingId(tc.id);
+    setTcCode(tc.tracking_code);
+    setTcSubBatch(tc.sub_batch ?? "");
+    setTcOrderedAt(tc.ordered_at ?? "");
+    setTcReceivedAt(tc.received_at ?? "");
+    setTcDesc(tc.description ?? "");
+    setTcTotalWeightG(tc.total_weight_g ? String(tc.total_weight_g) : "");
+    setTcTotalShipCny(fenToInput(tc.total_shipping_cny_fen));
+    setTcTotalShipVnd(tc.total_shipping_vnd ? String(tc.total_shipping_vnd) : "");
+    setTcFirstKg(fenToInput(tc.first_kg_fee_cny_fen));
+    setTcExtraKg(fenToInput(tc.extra_kg_fee_cny_fen));
+    setTcTax(fenToInput(tc.other_tax_cny_fen));
+    setShowAddTracking(true);
+  }
+
+  function calc1688ShippingCny() {
+    const sumFen = parseCnyToFen(tcFirstKg) + parseCnyToFen(tcExtraKg) + parseCnyToFen(tcTax);
+    if (sumFen > 0) setTcTotalShipCny(fenToInput(sumFen));
+  }
+
+  async function handleSaveTracking(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedBatchId || !tcCode.trim()) {
       setError(t.batches.trackingReq);
@@ -193,31 +313,35 @@ export function BatchesView() {
     setBusy(true);
     setError(null);
     setNotice(null);
+    const payload = {
+      batch_id: selectedBatchId,
+      tracking_code: tcCode.trim(),
+      sub_batch: tcSubBatch.trim() || null,
+      ordered_at: tcOrderedAt || null,
+      received_at: tcReceivedAt || null,
+      description: tcDesc.trim() || null,
+      total_weight_g: tcTotalWeightG.trim()
+        ? Number.parseInt(tcTotalWeightG, 10) || null
+        : null,
+      total_shipping_cny_fen: tcTotalShipCny.trim()
+        ? parseCnyToFen(tcTotalShipCny)
+        : null,
+      total_shipping_vnd: tcTotalShipVnd.trim() ? parseVnd(tcTotalShipVnd) : null,
+      first_kg_fee_cny_fen: tcFirstKg.trim() ? parseCnyToFen(tcFirstKg) : null,
+      extra_kg_fee_cny_fen: tcExtraKg.trim() ? parseCnyToFen(tcExtraKg) : null,
+      other_tax_cny_fen: tcTax.trim() ? parseCnyToFen(tcTax) : null,
+    };
     try {
-      await addTrackingCode({
-        batch_id: selectedBatchId,
-        tracking_code: tcCode.trim(),
-        total_weight_g: tcTotalWeightG.trim()
-          ? Number.parseInt(tcTotalWeightG, 10) || null
-          : null,
-        total_shipping_cny_fen: tcTotalShipCny.trim()
-          ? parseCnyToFen(tcTotalShipCny)
-          : null,
-        total_shipping_vnd: tcTotalShipVnd.trim() ? parseVnd(tcTotalShipVnd) : null,
-        first_kg_fee_cny_fen: tcFirstKg.trim() ? parseCnyToFen(tcFirstKg) : null,
-        extra_kg_fee_cny_fen: tcExtraKg.trim() ? parseCnyToFen(tcExtraKg) : null,
-        other_tax_cny_fen: tcTax.trim() ? parseCnyToFen(tcTax) : null,
-      });
-      setTcCode("");
-      setTcTotalWeightG("");
-      setTcTotalShipCny("");
-      setTcTotalShipVnd("");
-      setTcFirstKg("");
-      setTcExtraKg("");
-      setTcTax("");
-      setShowAddTracking(false);
+      if (editingTrackingId != null) {
+        await updateTrackingCode(editingTrackingId, payload);
+        setNotice(lang === "en" ? "Tracking parcel updated." : "Đã cập nhật kiện trung chuyển.");
+      } else {
+        await addTrackingCode(payload);
+        setNotice(t.batches.trackingAdded);
+      }
+      resetTrackingForm();
       await refreshSelectedBatch(selectedBatchId);
-      setNotice(t.batches.trackingAdded);
+      await refreshBatches();
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -232,6 +356,7 @@ export function BatchesView() {
     try {
       await deleteTrackingCode(id);
       await refreshSelectedBatch(selectedBatchId);
+      await refreshBatches();
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -290,15 +415,37 @@ export function BatchesView() {
     }
   }
 
-  const inputClass =
-    "w-full rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-sm text-[#1f1d1b] focus:border-[#9f3b49] focus:outline-none focus:ring-2 focus:ring-[#9f3b49]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee] dark:focus:border-[#e68a98]";
+  async function handleDuplicateOrder(e: React.MouseEvent, orderId: number) {
+    e.stopPropagation();
+    if (!selectedBatchId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const cloned = await duplicatePurchaseOrder(orderId);
+      await refreshSelectedBatch(selectedBatchId);
+      await refreshBatches();
+      setSelectedOrderId(cloned.order.id);
+      setNotice(lang === "en" ? "Duplicated shop order." : "Đã nhân bản đơn shop.");
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
+  const inputClass =
+    "w-full rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-sm text-[#1f1d1b] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee]";
+
+  // --- Batch detail drill-down ---
   if (selectedBatchId != null && batchDetail) {
     const activeOrders = orders.filter((o) => o.status !== "cancelled");
     const sumPaidVnd = activeOrders.reduce((s, o) => s + o.paid_vnd, 0);
     const sumTransitVnd = activeOrders.reduce((s, o) => s + o.transit_shipping_vnd, 0);
     const trackingMap = new Map(
-      batchDetail.tracking_codes.map((tc) => [tc.id, tc.tracking_code])
+      batchDetail.tracking_codes.map((tc) => [
+        tc.id,
+        tc.sub_batch ? `${tc.sub_batch} · ${tc.tracking_code}` : tc.tracking_code,
+      ])
     );
 
     return (
@@ -310,6 +457,7 @@ export function BatchesView() {
               onClick={() => {
                 setSelectedBatchId(null);
                 setSelectedOrderId(null);
+                setEditingBatch(false);
                 setNotice(null);
                 setError(null);
                 void refreshBatches();
@@ -330,25 +478,76 @@ export function BatchesView() {
               {batchDetail.batch.description || t.batches.noDesc}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => handleDeleteBatch(batchDetail.batch.id)}
-            disabled={busy}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/70 dark:text-red-300 dark:hover:bg-red-950/50"
-          >
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {t.batches.deleteBatch}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => (editingBatch ? setEditingBatch(false) : openEditBatchForm())}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {lang === "en" ? "Edit batch" : "Sửa đợt"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteBatch(batchDetail.batch.id)}
+              disabled={busy}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {t.batches.deleteBatch}
+            </button>
+          </div>
         </div>
+
+        {editingBatch && (
+          <form
+            onSubmit={handleSaveEditBatch}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-accent-soft bg-white p-4 sm:grid-cols-2 lg:grid-cols-3 dark:bg-[#1a1917]"
+          >
+            <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <span>{t.batches.batchCodeReq}</span>
+              <input className={inputClass} value={bCode} onChange={(e) => setBCode(e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <span>{t.batches.subBatch}</span>
+              <input className={inputClass} value={bSubBatch} onChange={(e) => setBSubBatch(e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <span>{t.batches.platform}</span>
+              <select className={inputClass} value={bPlatform} onChange={(e) => setBPlatform(e.target.value)}>
+                <option value="taobao">Taobao</option>
+                <option value="1688">1688</option>
+                <option value="other">{t.status.platformOther}</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <span>{t.batches.orderedAt}</span>
+              <input type="datetime-local" className={inputClass} value={bOrderedAt} onChange={(e) => setBOrderedAt(e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <span>{t.batches.receivedAt}</span>
+              <input type="datetime-local" className={inputClass} value={bReceivedAt} onChange={(e) => setBReceivedAt(e.target.value)} />
+            </label>
+            <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+              <span>{t.batches.description}</span>
+              <input className={inputClass} value={bDesc} onChange={(e) => setBDesc(e.target.value)} />
+            </label>
+            <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">
+              <button type="button" onClick={() => setEditingBatch(false)} className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900">
+                {t.batches.cancel}
+              </button>
+              <button type="submit" disabled={busy} className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50">
+                {t.batches.saveBatch}
+              </button>
+            </div>
+          </form>
+        )}
 
         <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[#e7e2dc] bg-white p-4 text-sm sm:grid-cols-4 dark:border-[#2b2825] dark:bg-[#1a1917]">
           <div>
-            <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
-              {t.batches.dateOrderReceive}
-            </dt>
+            <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">{t.batches.dateOrderReceive}</dt>
             <dd className="mt-1 font-medium tabular-nums">
-              {formatShortDate(batchDetail.batch.ordered_at)} →{" "}
-              {formatShortDate(batchDetail.batch.received_at)}
+              {formatShortDate(batchDetail.batch.ordered_at)} → {formatShortDate(batchDetail.batch.received_at)}
             </dd>
           </div>
           <div>
@@ -357,22 +556,15 @@ export function BatchesView() {
               {t.batches.waitDuration}
             </dt>
             <dd className="mt-1 font-semibold tabular-nums">
-              {formatWaitDuration(
-                batchDetail.batch.ordered_at,
-                batchDetail.batch.received_at
-              )}
+              {formatWaitDuration(batchDetail.batch.ordered_at, batchDetail.batch.received_at)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
-              {t.batches.totalGoodsExCancel}
-            </dt>
+            <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">{t.batches.totalGoodsExCancel}</dt>
             <dd className="mt-1 font-semibold tabular-nums">{formatVnd(sumPaidVnd)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
-              {t.batches.totalTransitLong}
-            </dt>
+            <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">{t.batches.totalTransitLong}</dt>
             <dd className="mt-1 font-semibold tabular-nums">{formatVnd(sumTransitVnd)}</dd>
           </div>
         </dl>
@@ -390,17 +582,21 @@ export function BatchesView() {
           </p>
         )}
 
+        {/* Tracking codes & sub-batches + 1688 calculator */}
         <section className="rounded-xl border border-[#e7e2dc] bg-white p-5 dark:border-[#2b2825] dark:bg-[#1a1917]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Truck className="h-4 w-4 text-[#9f3b49] dark:text-[#e68a98]" strokeWidth={1.75} />
+              <Truck className="h-4 w-4 text-accent" strokeWidth={1.75} />
               <h3 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
                 {t.batches.trackingTitle(batchDetail.tracking_codes.length)}
               </h3>
             </div>
             <button
               type="button"
-              onClick={() => setShowAddTracking((v) => !v)}
+              onClick={() => {
+                if (showAddTracking) resetTrackingForm();
+                else setShowAddTracking(true);
+              }}
               className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] px-2.5 py-1 text-xs font-medium text-[#4a4540] hover:bg-[#f5f2ee] dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#252320]"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -410,64 +606,50 @@ export function BatchesView() {
 
           {showAddTracking && (
             <form
-              onSubmit={handleAddTracking}
-              className="mt-3 grid grid-cols-2 gap-2.5 rounded-lg bg-[#f7f4f0] p-3 sm:grid-cols-4 dark:bg-[#22201d]"
+              onSubmit={handleSaveTracking}
+              className="mt-3 grid grid-cols-2 gap-2.5 rounded-lg bg-[#f7f4f0] p-3.5 sm:grid-cols-4 dark:bg-[#22201d]"
             >
-              <input
-                className={`${inputClass} col-span-2 font-mono`}
-                placeholder={t.batches.trackingPlaceholder}
-                value={tcCode}
-                onChange={(e) => setTcCode(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.totalWeightG}
-                value={tcTotalWeightG}
-                onChange={(e) => setTcTotalWeightG(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.totalShipVnd}
-                value={tcTotalShipVnd}
-                onChange={(e) => setTcTotalShipVnd(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.totalShipCny}
-                value={tcTotalShipCny}
-                onChange={(e) => setTcTotalShipCny(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.firstKg}
-                value={tcFirstKg}
-                onChange={(e) => setTcFirstKg(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.extraKg}
-                value={tcExtraKg}
-                onChange={(e) => setTcExtraKg(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.otherTax}
-                value={tcTax}
-                onChange={(e) => setTcTax(e.target.value)}
-              />
-              <div className="col-span-2 flex justify-end gap-2 sm:col-span-4">
+              <input className={`${inputClass} col-span-2 font-mono`} placeholder={t.batches.trackingPlaceholder} value={tcCode} onChange={(e) => setTcCode(e.target.value)} />
+              <input className={inputClass} placeholder={lang === "en" ? "Sub-batch (e.g. 1-1)" : "Đợt con (vd: 1-1, 6-2)"} value={tcSubBatch} onChange={(e) => setTcSubBatch(e.target.value)} />
+              <input className={inputClass} placeholder={lang === "en" ? "Parcel note/desc" : "Mô tả kiện (vd: về chậm hơn)"} value={tcDesc} onChange={(e) => setTcDesc(e.target.value)} />
+
+              <label className="space-y-0.5 text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                <span>{t.batches.orderedAt}</span>
+                <input type="datetime-local" className={inputClass} value={tcOrderedAt} onChange={(e) => setTcOrderedAt(e.target.value)} />
+              </label>
+              <label className="space-y-0.5 text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                <span>{t.batches.receivedAt}</span>
+                <input type="datetime-local" className={inputClass} value={tcReceivedAt} onChange={(e) => setTcReceivedAt(e.target.value)} />
+              </label>
+              <label className="space-y-0.5 text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                <span>{t.batches.totalWeightG}</span>
+                <input className={`${inputClass} tabular-nums`} placeholder="6466" value={tcTotalWeightG} onChange={(e) => setTcTotalWeightG(e.target.value)} />
+              </label>
+              <label className="space-y-0.5 text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                <span>{t.batches.totalShipVnd}</span>
+                <input className={`${inputClass} tabular-nums`} placeholder="230820" value={tcTotalShipVnd} onChange={(e) => setTcTotalShipVnd(e.target.value)} />
+              </label>
+
+              <input className={`${inputClass} tabular-nums`} placeholder={t.batches.firstKg} value={tcFirstKg} onChange={(e) => setTcFirstKg(e.target.value)} />
+              <input className={`${inputClass} tabular-nums`} placeholder={t.batches.extraKg} value={tcExtraKg} onChange={(e) => setTcExtraKg(e.target.value)} />
+              <input className={`${inputClass} tabular-nums`} placeholder={t.batches.otherTax} value={tcTax} onChange={(e) => setTcTax(e.target.value)} />
+              <div className="flex gap-1.5">
+                <input className={`${inputClass} tabular-nums`} placeholder={t.batches.totalShipCny} value={tcTotalShipCny} onChange={(e) => setTcTotalShipCny(e.target.value)} />
                 <button
                   type="button"
-                  onClick={() => setShowAddTracking(false)}
-                  className="rounded-lg border border-[#dbd4cc] px-3 py-1.5 text-xs font-medium dark:border-[#35312c]"
+                  onClick={calc1688ShippingCny}
+                  title={lang === "en" ? "Sum first kg + extra kg + tax" : "Cộng kg đầu + kg thêm + thuế"}
+                  className="shrink-0 rounded-lg border border-[#dbd4cc] bg-white px-2 text-[#4a4540] hover:bg-[#f0ebe5] dark:border-[#35312c] dark:bg-[#141311] dark:text-[#c7c0b8]"
                 >
+                  <Calculator className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <div className="col-span-2 flex justify-end gap-2 sm:col-span-4">
+                <button type="button" onClick={resetTrackingForm} className="rounded-lg border border-[#dbd4cc] px-3 py-1.5 text-xs font-medium dark:border-[#35312c]">
                   {t.batches.cancel}
                 </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-lg bg-[#9f3b49] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#87303d] disabled:opacity-50"
-                >
+                <button type="submit" disabled={busy} className="btn-accent rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:opacity-50">
                   {t.batches.saveTracking}
                 </button>
               </div>
@@ -483,30 +665,47 @@ export function BatchesView() {
                 >
                   <div className="space-y-0.5">
                     <p className="font-mono font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+                      {tc.sub_batch ? (
+                        <span className="mr-1.5 rounded bg-accent-soft px-1.5 py-0.5 font-sans text-[11px] font-semibold text-accent">
+                          {tc.sub_batch}
+                        </span>
+                      ) : null}
                       {tc.tracking_code}
                     </p>
                     <p className="text-[#6f6861] tabular-nums dark:text-[#9c948b]">
+                      {tc.ordered_at || tc.received_at
+                        ? `${formatShortDate(tc.ordered_at)} → ${formatShortDate(tc.received_at)} (${formatWaitDuration(tc.ordered_at, tc.received_at)}) · `
+                        : ""}
                       {t.batches.weightLabel}: {formatKgFromGrams(tc.total_weight_g)} ·{" "}
                       {t.batches.shipLabel}: {formatCnyFromFen(tc.total_shipping_cny_fen)} /{" "}
                       {formatVnd(tc.total_shipping_vnd)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleAllocateShipping(tc.id)}
                       disabled={busy}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#9f3b49]/40 px-2.5 py-1 text-xs font-medium text-[#9f3b49] hover:bg-[#9f3b49]/5 disabled:opacity-50 dark:border-[#e68a98]/50 dark:text-[#e68a98]"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
                     >
                       <Scale className="h-3.5 w-3.5" strokeWidth={1.75} />
                       {t.batches.allocateByWeight}
                     </button>
                     <button
                       type="button"
+                      onClick={() => startEditTracking(tc)}
+                      disabled={busy}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      aria-label="Edit parcel"
+                    >
+                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleDeleteTracking(tc.id)}
                       disabled={busy}
-                      className="rounded p-1 text-[#8c847b] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
-                      aria-label={t.batches.deleteBatch}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 hover:bg-rose-50 hover:text-rose-600 dark:text-zinc-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                      aria-label="Delete parcel"
                     >
                       <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
@@ -517,49 +716,70 @@ export function BatchesView() {
           )}
         </section>
 
+        {/* Shop orders */}
         <section className="rounded-xl border border-[#e7e2dc] bg-white p-5 dark:border-[#2b2825] dark:bg-[#1a1917]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Store className="h-4 w-4 text-[#9f3b49] dark:text-[#e68a98]" strokeWidth={1.75} />
+              <Store className="h-4 w-4 text-accent" strokeWidth={1.75} />
               <h3 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
                 {t.batches.ordersTitle(orders.length)}
               </h3>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAddOrder((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#9f3b49] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#87303d]"
-            >
-              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-              {t.batches.addOrder}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddOrder(false);
+                  setShowBulkOrders((v) => !v);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
+              >
+                <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {lang === "en" ? "Bulk add orders" : "Nhập nhiều đơn"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowBulkOrders(false);
+                  setShowAddOrder((v) => !v);
+                }}
+                className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {t.batches.addOrder}
+              </button>
+            </div>
           </div>
+
+          {showBulkOrders && (
+            <BulkOrdersGrid
+              batchId={selectedBatchId}
+              trackingCodes={batchDetail.tracking_codes}
+              onClose={() => setShowBulkOrders(false)}
+              onSaved={(count) => {
+                setNotice(
+                  lang === "en"
+                    ? `Created ${count} shop orders.`
+                    : `Đã tạo hàng loạt ${count} đơn hàng shop.`
+                );
+                void refreshSelectedBatch(selectedBatchId);
+                void refreshBatches();
+              }}
+            />
+          )}
 
           {showAddOrder && (
             <form
               onSubmit={handleCreateOrder}
               className="mt-3 grid grid-cols-2 gap-2.5 rounded-lg bg-[#f7f4f0] p-3 sm:grid-cols-3 lg:grid-cols-6 dark:bg-[#22201d]"
             >
-              <input
-                className={inputClass}
-                placeholder={t.batches.shopName}
-                value={oShopName}
-                onChange={(e) => setOShopName(e.target.value)}
-              />
-              <input
-                className={`${inputClass} font-mono`}
-                placeholder={t.batches.shopOrderCode}
-                value={oOrderCode}
-                onChange={(e) => setOOrderCode(e.target.value)}
-              />
-              <select
-                className={inputClass}
-                value={oTrackingId}
-                onChange={(e) => setOTrackingId(e.target.value)}
-              >
+              <input className={inputClass} placeholder={t.batches.shopName} value={oShopName} onChange={(e) => setOShopName(e.target.value)} />
+              <input className={`${inputClass} font-mono`} placeholder={t.batches.shopOrderCode} value={oOrderCode} onChange={(e) => setOOrderCode(e.target.value)} />
+              <select className={inputClass} value={oTrackingId} onChange={(e) => setOTrackingId(e.target.value)}>
                 <option value="">{t.batches.trackingOptional}</option>
                 {batchDetail.tracking_codes.map((tc) => (
                   <option key={tc.id} value={tc.id}>
+                    {tc.sub_batch ? `${tc.sub_batch} · ` : ""}
                     {tc.tracking_code}
                   </option>
                 ))}
@@ -568,33 +788,24 @@ export function BatchesView() {
                 className={`${inputClass} tabular-nums`}
                 placeholder={t.batches.paidVndShort}
                 value={oPaidVnd}
-                onChange={(e) => setOPaidVnd(e.target.value)}
+                onChange={(e) => {
+                  setOPaidVnd(e.target.value);
+                  if (!oFeeVnd.trim()) {
+                    const est = estimateFxFeeVnd(
+                      parseVnd(e.target.value),
+                      prefs.defaultFxFeePercent
+                    );
+                    if (est > 0) setOFeeVnd(String(est));
+                  }
+                }}
               />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.feeVndShort}
-                value={oFeeVnd}
-                onChange={(e) => setOFeeVnd(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.batches.weightGShort}
-                value={oWeightG}
-                onChange={(e) => setOWeightG(e.target.value)}
-              />
+              <input className={`${inputClass} tabular-nums`} placeholder={t.batches.feeVndShort} value={oFeeVnd} onChange={(e) => setOFeeVnd(e.target.value)} />
+              <input className={`${inputClass} tabular-nums`} placeholder={t.batches.weightGShort} value={oWeightG} onChange={(e) => setOWeightG(e.target.value)} />
               <div className="col-span-2 flex justify-end gap-2 sm:col-span-3 lg:col-span-6">
-                <button
-                  type="button"
-                  onClick={() => setShowAddOrder(false)}
-                  className="rounded-lg border border-[#dbd4cc] px-3 py-1.5 text-xs font-medium dark:border-[#35312c]"
-                >
+                <button type="button" onClick={() => setShowAddOrder(false)} className="rounded-lg border border-[#dbd4cc] px-3 py-1.5 text-xs font-medium dark:border-[#35312c]">
                   {t.batches.cancel}
                 </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-lg bg-[#9f3b49] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#87303d] disabled:opacity-50"
-                >
+                <button type="submit" disabled={busy} className="btn-accent rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50">
                   {t.batches.createOrder}
                 </button>
               </div>
@@ -607,7 +818,7 @@ export function BatchesView() {
             </p>
           ) : (
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[720px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-[#e7e2dc] text-xs text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
                     <th className="py-2 pr-3 font-medium">{t.batches.colShopOrder}</th>
@@ -615,7 +826,8 @@ export function BatchesView() {
                     <th className="py-2 pr-3 font-medium">{t.batches.colTracking}</th>
                     <th className="py-2 pr-3 text-right font-medium">{t.batches.colWeight}</th>
                     <th className="py-2 pr-3 text-right font-medium">{t.batches.colPaid}</th>
-                    <th className="py-2 text-right font-medium">{t.batches.colTransit}</th>
+                    <th className="py-2 pr-2 text-right font-medium">{t.batches.colTransit}</th>
+                    <th className="py-2 w-8" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#f0ebe5] dark:divide-[#262320]">
@@ -627,7 +839,7 @@ export function BatchesView() {
                         onClick={() => setSelectedOrderId(o.id)}
                         className={`cursor-pointer transition ${
                           active
-                            ? "bg-[#9f3b49]/6 dark:bg-[#e68a98]/10"
+                            ? "bg-accent-soft"
                             : "hover:bg-[#faf7f4] dark:hover:bg-[#22201d]"
                         } ${o.status === "cancelled" ? "opacity-60" : ""}`}
                       >
@@ -662,8 +874,19 @@ export function BatchesView() {
                         <td className="py-2.5 pr-3 text-right font-medium tabular-nums">
                           {formatVnd(o.paid_vnd)}
                         </td>
-                        <td className="py-2.5 text-right tabular-nums text-[#5e5750] dark:text-[#b5aea6]">
+                        <td className="py-2.5 pr-2 text-right tabular-nums text-[#5e5750] dark:text-[#b5aea6]">
                           {formatVnd(o.transit_shipping_vnd)}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => void handleDuplicateOrder(e, o.id)}
+                            disabled={busy}
+                            title={lang === "en" ? "Duplicate order" : "Nhân bản đơn"}
+                            className="rounded p-1 text-[#8c847b] hover:bg-[#ece7e1] hover:text-[#1f1d1b] dark:hover:bg-[#2b2824] dark:hover:text-[#f5f2ee]"
+                          >
+                            <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -679,6 +902,7 @@ export function BatchesView() {
             orderId={selectedOrderId}
             trackingCodes={batchDetail.tracking_codes}
             onClose={() => setSelectedOrderId(null)}
+            onSelectOrder={(id) => setSelectedOrderId(id)}
             onChanged={() => {
               void refreshSelectedBatch(selectedBatchId);
               void refreshBatches();
@@ -689,13 +913,35 @@ export function BatchesView() {
     );
   }
 
-  const filtered =
+  // --- Top-level Batches & Sheet-2 Overview ---
+  const filteredBatches =
     platformFilter === "all"
       ? batches
       : batches.filter((b) => b.platform === platformFilter);
-  const totalOrders = filtered.reduce((s, b) => s + b.order_count, 0);
-  const totalPaid = filtered.reduce((s, b) => s + b.total_paid_vnd, 0);
-  const totalTransit = filtered.reduce((s, b) => s + b.total_transit_shipping_vnd, 0);
+  const filteredOverview =
+    platformFilter === "all"
+      ? overviewRows
+      : overviewRows.filter((r) => r.platform === platformFilter);
+
+  const totalOrders = filteredBatches.reduce((s, b) => s + b.order_count, 0);
+  const totalPaid = filteredBatches.reduce((s, b) => s + b.total_paid_vnd, 0);
+  const totalTransit = filteredBatches.reduce((s, b) => s + b.total_transit_shipping_vnd, 0);
+
+  const overviewColumns: ColumnDef[] = [
+    { key: "tracking", label: lang === "en" ? "Tracking code" : "Mã trung chuyển" },
+    { key: "dates", label: lang === "en" ? "Order / Receive" : "Ngày đặt / nhận" },
+    { key: "wait", label: t.batches.colWait },
+    { key: "platform", label: t.batches.colPlatform },
+    { key: "shops", label: lang === "en" ? "Shops / Qty" : "Tổng shop / SL SP" },
+    { key: "paid", label: lang === "en" ? "Paid (₫)" : "Tiền thanh toán" },
+    { key: "netOrder", label: lang === "en" ? "Net order (¥/₫)" : "Đơn sau giảm (¥/₫)" },
+    { key: "rates", label: lang === "en" ? "FX base / eff." : "Tỷ giá (gốc / thực)" },
+    { key: "clothing", label: lang === "en" ? "Clothing (¥/₫)" : "Giá quần áo (¥/₫)" },
+    { key: "discounts", label: lang === "en" ? "Ship / Voucher (¥)" : "Giảm ship / Voucher" },
+    { key: "shipping", label: lang === "en" ? "Dom / Transit / FX fee" : "Ship nội / TC / Phí CĐ" },
+  ];
+
+  const colVis = (key: string) => isColumnVisible("batches_overview", key);
 
   return (
     <div className="space-y-5">
@@ -708,20 +954,48 @@ export function BatchesView() {
             {t.batches.subtitle}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateBatch((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#9f3b49] px-3.5 py-2 text-sm font-medium text-white transition hover:bg-[#87303d]"
-        >
-          <Plus className="h-4 w-4" strokeWidth={1.75} />
-          {t.batches.createBatch}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex h-9 items-center rounded-md border border-zinc-200 bg-zinc-100/80 p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+            <button
+              type="button"
+              onClick={() => setViewMode("batches")}
+              className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium transition-colors ${
+                viewMode === "batches"
+                  ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-zinc-50"
+                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {lang === "en" ? "Batches" : "Danh sách đợt"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("overview")}
+              className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium transition-colors ${
+                viewMode === "overview"
+                  ? "bg-white text-zinc-950 shadow-2xs dark:bg-zinc-800 dark:text-zinc-50"
+                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              }`}
+            >
+              <TableProperties className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {lang === "en" ? "Overview" : "Bảng tổng hợp"}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCreateBatch((v) => !v)}
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {t.batches.createBatch}
+          </button>
+        </div>
       </header>
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-[#e7e2dc] bg-white p-4 dark:border-[#2b2825] dark:bg-[#1a1917]">
           <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">{t.batches.visibleCount}</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums">{filtered.length}</dd>
+          <dd className="mt-1 text-xl font-semibold tabular-nums">{filteredBatches.length}</dd>
         </div>
         <div className="rounded-xl border border-[#e7e2dc] bg-white p-4 dark:border-[#2b2825] dark:bg-[#1a1917]">
           <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">{t.batches.totalOrders}</dt>
@@ -744,29 +1018,15 @@ export function BatchesView() {
         >
           <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
             <span>{t.batches.batchCodeReq}</span>
-            <input
-              className={inputClass}
-              placeholder="DOT-7"
-              value={bCode}
-              onChange={(e) => setBCode(e.target.value)}
-            />
+            <input className={inputClass} placeholder="ĐỢT 7" value={bCode} onChange={(e) => setBCode(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
             <span>{t.batches.subBatch}</span>
-            <input
-              className={inputClass}
-              placeholder="7-1"
-              value={bSubBatch}
-              onChange={(e) => setBSubBatch(e.target.value)}
-            />
+            <input className={inputClass} placeholder="7-1" value={bSubBatch} onChange={(e) => setBSubBatch(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
             <span>{t.batches.platform}</span>
-            <select
-              className={inputClass}
-              value={bPlatform}
-              onChange={(e) => setBPlatform(e.target.value)}
-            >
+            <select className={inputClass} value={bPlatform} onChange={(e) => setBPlatform(e.target.value)}>
               <option value="taobao">Taobao</option>
               <option value="1688">1688</option>
               <option value="other">{t.status.platformOther}</option>
@@ -774,44 +1034,21 @@ export function BatchesView() {
           </label>
           <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
             <span>{t.batches.orderedAt}</span>
-            <input
-              type="datetime-local"
-              className={inputClass}
-              value={bOrderedAt}
-              onChange={(e) => setBOrderedAt(e.target.value)}
-            />
+            <input type="datetime-local" className={inputClass} value={bOrderedAt} onChange={(e) => setBOrderedAt(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
             <span>{t.batches.receivedAt}</span>
-            <input
-              type="datetime-local"
-              className={inputClass}
-              value={bReceivedAt}
-              onChange={(e) => setBReceivedAt(e.target.value)}
-            />
+            <input type="datetime-local" className={inputClass} value={bReceivedAt} onChange={(e) => setBReceivedAt(e.target.value)} />
           </label>
           <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
             <span>{t.batches.description}</span>
-            <input
-              className={inputClass}
-              placeholder={t.batches.descPlaceholder}
-              value={bDesc}
-              onChange={(e) => setBDesc(e.target.value)}
-            />
+            <input className={inputClass} placeholder={t.batches.descPlaceholder} value={bDesc} onChange={(e) => setBDesc(e.target.value)} />
           </label>
           <div className="flex justify-end gap-2 sm:col-span-2 lg:col-span-3">
-            <button
-              type="button"
-              onClick={() => setShowCreateBatch(false)}
-              className="rounded-lg border border-[#dbd4cc] px-3 py-1.5 text-sm font-medium dark:border-[#35312c]"
-            >
+            <button type="button" onClick={() => setShowCreateBatch(false)} className="inline-flex h-8 items-center rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900">
               {t.batches.cancel}
             </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-lg bg-[#9f3b49] px-4 py-1.5 text-sm font-medium text-white hover:bg-[#87303d] disabled:opacity-50"
-            >
+            <button type="submit" disabled={busy} className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50">
               {t.batches.saveBatch}
             </button>
           </div>
@@ -825,36 +1062,46 @@ export function BatchesView() {
         </p>
       )}
 
-      <div className="flex items-center gap-1.5">
-        {[
-          { id: "all", label: t.batches.filterAll },
-          { id: "taobao", label: "Taobao" },
-          { id: "1688", label: "1688" },
-          { id: "other", label: t.status.platformOther },
-        ].map((f) => {
-          const active = platformFilter === f.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setPlatformFilter(f.id)}
-              className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
-                active
-                  ? "bg-[#1f1d1b] text-white dark:bg-[#f5f2ee] dark:text-[#121110]"
-                  : "border border-[#e0d9d0] bg-white text-[#5e5750] hover:bg-[#f5f2ee] dark:border-[#2f2b27] dark:bg-[#1a1917] dark:text-[#a8a097] dark:hover:bg-[#24221f]"
-              }`}
-            >
-              {f.label}
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          {[
+            { id: "all", label: t.batches.filterAll },
+            { id: "taobao", label: "Taobao" },
+            { id: "1688", label: "1688" },
+            { id: "other", label: t.status.platformOther },
+          ].map((f) => {
+            const active = platformFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setPlatformFilter(f.id)}
+                className={`rounded-lg px-3 py-1 text-xs font-medium transition ${
+                  active
+                    ? "bg-[#1f1d1b] text-white dark:bg-[#f5f2ee] dark:text-[#121110]"
+                    : "border border-[#e0d9d0] bg-white text-[#5e5750] hover:bg-[#f5f2ee] dark:border-[#2f2b27] dark:bg-[#1a1917] dark:text-[#a8a097] dark:hover:bg-[#24221f]"
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {viewMode === "overview" && (
+          <ColumnPicker
+            tableId="batches_overview"
+            columns={overviewColumns}
+            buttonLabel={lang === "en" ? "Columns" : "Ẩn/hiện cột"}
+          />
+        )}
       </div>
 
       {loading ? (
         <p className="py-8 text-sm text-[#6f6861] dark:text-[#9c948b]">
           {t.batches.loadingList}
         </p>
-      ) : filtered.length === 0 ? (
+      ) : filteredBatches.length === 0 ? (
         <div className="rounded-xl border border-[#e7e2dc] bg-white p-10 text-center dark:border-[#2b2825] dark:bg-[#1a1917]">
           <p className="text-sm font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
             {t.batches.emptyTitle}
@@ -862,6 +1109,120 @@ export function BatchesView() {
           <p className="mt-1 text-xs text-[#6f6861] dark:text-[#9c948b]">
             {t.batches.emptyDesc}
           </p>
+        </div>
+      ) : viewMode === "overview" ? (
+        <div className="overflow-x-auto rounded-xl border border-[#e7e2dc] bg-white dark:border-[#2b2825] dark:bg-[#1a1917]">
+          <table className="w-full min-w-[1050px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#e7e2dc] text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
+                <th className="px-3 py-2.5 font-medium">{t.batches.colBatch}</th>
+                {colVis("tracking") && <th className="px-3 py-2.5 font-medium">{lang === "en" ? "Tracking" : "Mã TC"}</th>}
+                {colVis("dates") && <th className="px-3 py-2.5 font-medium">{lang === "en" ? "Ordered / Received" : "Đặt / Nhận"}</th>}
+                {colVis("wait") && <th className="px-3 py-2.5 font-medium">{t.batches.colWait}</th>}
+                {colVis("platform") && <th className="px-3 py-2.5 font-medium">{t.batches.colPlatform}</th>}
+                {colVis("shops") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "Shops / Qty" : "Shop / SL"}</th>}
+                {colVis("paid") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "Paid (₫)" : "Tiền TT"}</th>}
+                {colVis("netOrder") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "Net (¥ / ₫)" : "Đơn (¥ / ₫)"}</th>}
+                {colVis("rates") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "FX rate" : "Tỷ giá"}</th>}
+                {colVis("clothing") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "Clothing" : "Giá áo"}</th>}
+                {colVis("discounts") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "Discounts" : "Giảm giá"}</th>}
+                {colVis("shipping") && <th className="px-3 py-2.5 text-right font-medium">{lang === "en" ? "Shipping / Fee" : "Ship / Phí CĐ"}</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f0ebe5] dark:divide-[#262320]">
+              {filteredOverview.map((r, i) => (
+                <tr
+                  key={`${r.batch_id}-${r.tracking_id ?? i}`}
+                  onClick={() => setSelectedBatchId(r.batch_id)}
+                  className="cursor-pointer transition hover:bg-[#faf7f4] dark:hover:bg-[#22201d]"
+                >
+                  <td className="px-3 py-2.5">
+                    <p className="font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                      {r.sub_batch || r.batch_code}
+                    </p>
+                    {r.description && (
+                      <p className="max-w-[200px] truncate text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                        {r.description}
+                      </p>
+                    )}
+                  </td>
+                  {colVis("tracking") && (
+                    <td className="px-3 py-2.5 font-mono text-[11px] text-[#5e5750] dark:text-[#a8a097]">
+                      {r.tracking_code || "—"}
+                    </td>
+                  )}
+                  {colVis("dates") && (
+                    <td className="px-3 py-2.5 tabular-nums text-[#5e5750] dark:text-[#a8a097]">
+                      <div>{formatShortDate(r.ordered_at)}</div>
+                      <div className="text-[11px] text-[#8c847b]">{formatShortDate(r.received_at)}</div>
+                    </td>
+                  )}
+                  {colVis("wait") && (
+                    <td className="px-3 py-2.5 tabular-nums">
+                      {formatWaitDuration(r.ordered_at, r.received_at)}
+                    </td>
+                  )}
+                  {colVis("platform") && (
+                    <td className="px-3 py-2.5">{platformLabel(r.platform)}</td>
+                  )}
+                  {colVis("shops") && (
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <span className="font-medium">{r.shop_count}</span> / {r.total_item_qty}
+                    </td>
+                  )}
+                  {colVis("paid") && (
+                    <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
+                      {formatVnd(r.total_paid_vnd)}
+                    </td>
+                  )}
+                  {colVis("netOrder") && (
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <div>{formatCnyFromFen(r.net_order_cny_fen)}</div>
+                      <div className="text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                        {formatVnd(r.net_paid_vnd)}
+                      </div>
+                    </td>
+                  )}
+                  {colVis("rates") && (
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <div>{r.exchange_rate_base_vnd > 0 ? formatVnd(r.exchange_rate_base_vnd) : "—"}</div>
+                      <div className="text-[11px] text-accent">
+                        {r.exchange_rate_effective_vnd > 0 ? formatVnd(r.exchange_rate_effective_vnd) : "—"}
+                      </div>
+                    </td>
+                  )}
+                  {colVis("clothing") && (
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <div>{formatCnyFromFen(r.items_gross_cny_fen)}</div>
+                      <div className="text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                        {formatVnd(r.items_gross_vnd)}
+                      </div>
+                    </td>
+                  )}
+                  {colVis("discounts") && (
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <div>{formatCnyFromFen(r.discount_voucher_cny_fen)}</div>
+                      {r.discount_ship_cny_fen > 0 && (
+                        <div className="text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                          ship {formatCnyFromFen(r.discount_ship_cny_fen)}
+                        </div>
+                      )}
+                    </td>
+                  )}
+                  {colVis("shipping") && (
+                    <td className="px-3 py-2.5 text-right tabular-nums">
+                      <div>
+                        {formatCnyFromFen(r.domestic_shipping_cny_fen)} / {formatVnd(r.transit_shipping_vnd)}
+                      </div>
+                      <div className="text-[11px] text-[#6f6861] dark:text-[#9c948b]">
+                        {formatVnd(r.total_payment_fee_vnd)}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-[#e7e2dc] bg-white dark:border-[#2b2825] dark:bg-[#1a1917]">
@@ -877,7 +1238,7 @@ export function BatchesView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f0ebe5] dark:divide-[#262320]">
-              {filtered.map((b) => (
+              {filteredBatches.map((b) => (
                 <tr
                   key={b.id}
                   onClick={() => setSelectedBatchId(b.id)}

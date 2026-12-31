@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Plus, Search, Tag, Trash2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { extractErrorMessage, formatVnd, parseVnd } from "@/lib/format";
@@ -12,6 +12,8 @@ import {
 
 export function ProductsView() {
   const { t } = useI18n();
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const nameRef = useRef<HTMLInputElement | null>(null);
   const [items, setItems] = useState<ProductWithVariants[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -40,6 +42,17 @@ export function ProductsView() {
 
   useEffect(() => {
     void refresh("");
+  }, []);
+
+  useEffect(() => {
+    const onSearch = () => searchRef.current?.focus();
+    const onNew = () => nameRef.current?.focus();
+    window.addEventListener("emxinh:search", onSearch);
+    window.addEventListener("emxinh:new", onNew);
+    return () => {
+      window.removeEventListener("emxinh:search", onSearch);
+      window.removeEventListener("emxinh:new", onNew);
+    };
   }, []);
 
   async function handleSearch(e: React.FormEvent) {
@@ -130,6 +143,7 @@ export function ProductsView() {
               strokeWidth={1.75}
             />
             <input
+              ref={searchRef}
               className={`${inputClass} w-56 pl-8`}
               placeholder={t.products.searchPlaceholder}
               value={search}
@@ -150,6 +164,7 @@ export function ProductsView() {
         className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#e7e2dc] bg-white p-4 dark:border-[#2b2825] dark:bg-[#1a1917]"
       >
         <input
+          ref={nameRef}
           className={`${inputClass} min-w-[220px] flex-1`}
           placeholder={t.products.newNamePlaceholder}
           value={newName}

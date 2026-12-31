@@ -29,6 +29,20 @@ export interface PreviewOrder {
   warnings: string[];
 }
 
+export interface PreviewTrackingMeta {
+  tracking_code: string;
+  sub_batch: string | null;
+  ordered_at: string | null;
+  received_at: string | null;
+  description: string | null;
+  total_weight_g: number | null;
+  total_shipping_cny_fen: number | null;
+  total_shipping_vnd: number | null;
+  first_kg_fee_cny_fen: number | null;
+  extra_kg_fee_cny_fen: number | null;
+  other_tax_cny_fen: number | null;
+}
+
 export interface PreviewBatch {
   include: boolean;
   sheet_name: string;
@@ -38,6 +52,7 @@ export interface PreviewBatch {
   received_at: string | null;
   description: string | null;
   tracking_codes: string[];
+  tracking_meta: PreviewTrackingMeta[];
   already_exists: boolean;
   orders: PreviewOrder[];
   warnings: string[];

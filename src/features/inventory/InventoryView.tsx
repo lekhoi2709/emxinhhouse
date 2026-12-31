@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -8,7 +8,9 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { ColumnPicker } from "@/components/ui/ColumnPicker";
 import { useI18n } from "@/lib/i18n";
+import { usePreferences } from "@/lib/preferences";
 import { extractErrorMessage, formatVnd } from "@/lib/format";
 import {
   InventoryItem,
@@ -35,6 +37,8 @@ function formatTimestamp(iso: string, lang: "vi" | "en"): string {
 
 export function InventoryView() {
   const { t, lang } = useI18n();
+  const { prefs, isColumnVisible } = usePreferences();
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const [data, setData] = useState<InventoryResponse | null>(null);
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
@@ -49,7 +53,7 @@ export function InventoryView() {
     setLoading(true);
     setError(null);
     try {
-      setData(await listInventory(q, filter));
+      setData(await listInventory(q, filter, prefs.lowStockThreshold));
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -75,7 +79,15 @@ export function InventoryView() {
 
   useEffect(() => {
     void refreshInventory(search, stockFilter);
-  }, [stockFilter]);
+  }, [stockFilter, prefs.lowStockThreshold]);
+
+  useEffect(() => {
+    function onSearch() {
+      searchRef.current?.focus();
+    }
+    window.addEventListener("emxinh:search", onSearch);
+    return () => window.removeEventListener("emxinh:search", onSearch);
+  }, []);
 
   useEffect(() => {
     void refreshLedger(selectedSku ? selectedSku.variant_id : null);
@@ -113,9 +125,17 @@ export function InventoryView() {
   const filters: { id: StockFilter; label: string }[] = [
     { id: "all", label: t.inventory.filterAll },
     { id: "in_stock", label: t.inventory.filterInStock },
-    { id: "low_stock", label: t.inventory.filterLowStock },
+    {
+      id: "low_stock",
+      label:
+        lang === "en"
+          ? `Low (≤${prefs.lowStockThreshold})`
+          : `Sắp hết (≤${prefs.lowStockThreshold})`,
+    },
     { id: "out_of_stock", label: t.inventory.filterOutOfStock },
   ];
+
+  const invColVis = (key: string) => isColumnVisible("inventory_table", key);
 
   return (
     <div className="space-y-5">
@@ -136,7 +156,8 @@ export function InventoryView() {
               strokeWidth={1.75}
             />
             <input
-              className="w-60 rounded-lg border border-[#dbd4cc] bg-white py-1.5 pl-8 pr-3 text-sm text-[#1f1d1b] focus:border-[#9f3b49] focus:outline-none focus:ring-2 focus:ring-[#9f3b49]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee] dark:focus:border-[#e68a98]"
+              ref={searchRef}
+              className="w-60 rounded-lg border border-[#dbd4cc] bg-white py-1.5 pl-8 pr-3 text-sm text-[#1f1d1b] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee]"
               placeholder={t.inventory.searchPlaceholder}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -207,10 +228,22 @@ export function InventoryView() {
             );
           })}
         </div>
-        <p className="inline-flex items-center gap-1.5 text-xs text-[#6f6861] dark:text-[#9c948b]">
-          <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-          <span>{t.inventory.hintReceive}</span>
-        </p>
+        <div className="flex items-center gap-3">
+          <p className="inline-flex items-center gap-1.5 text-xs text-[#6f6861] dark:text-[#9c948b]">
+            <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span>{t.inventory.hintReceive}</span>
+          </p>
+          <ColumnPicker
+            tableId="inventory_table"
+            buttonLabel={lang === "en" ? "Columns" : "Ẩn/hiện cột"}
+            columns={[
+              { key: "colorSize", label: t.inventory.colColorSize },
+              { key: "unitCost", label: t.inventory.colUnitCost },
+              { key: "salePrice", label: t.inventory.colSalePrice },
+              { key: "value", label: t.inventory.colValue },
+            ]}
+          />
+        </div>
       </div>
 
       {error && (
@@ -235,11 +268,11 @@ export function InventoryView() {
             <thead>
               <tr className="border-b border-[#e7e2dc] text-xs text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
                 <th className="px-4 py-3 font-medium">{t.inventory.colProduct}</th>
-                <th className="px-4 py-3 font-medium">{t.inventory.colColorSize}</th>
+                {invColVis("colorSize") && <th className="px-4 py-3 font-medium">{t.inventory.colColorSize}</th>}
                 <th className="px-4 py-3 text-right font-medium">{t.inventory.colStock}</th>
-                <th className="px-4 py-3 text-right font-medium">{t.inventory.colUnitCost}</th>
-                <th className="px-4 py-3 text-right font-medium">{t.inventory.colSalePrice}</th>
-                <th className="px-4 py-3 text-right font-medium">{t.inventory.colValue}</th>
+                {invColVis("unitCost") && <th className="px-4 py-3 text-right font-medium">{t.inventory.colUnitCost}</th>}
+                {invColVis("salePrice") && <th className="px-4 py-3 text-right font-medium">{t.inventory.colSalePrice}</th>}
+                {invColVis("value") && <th className="px-4 py-3 text-right font-medium">{t.inventory.colValue}</th>}
                 <th className="px-4 py-3 text-right font-medium">{t.inventory.colLedger}</th>
               </tr>
             </thead>
@@ -249,7 +282,7 @@ export function InventoryView() {
                 const stockTone =
                   item.stock_qty <= 0
                     ? "text-stone-400 dark:text-stone-500"
-                    : item.stock_qty <= 3
+                    : item.stock_qty <= prefs.lowStockThreshold
                       ? "text-amber-700 dark:text-amber-300"
                       : "text-emerald-700 dark:text-emerald-300";
 
@@ -261,7 +294,7 @@ export function InventoryView() {
                     }
                     className={`cursor-pointer transition ${
                       isSelected
-                        ? "bg-[#9f3b49]/6 dark:bg-[#e68a98]/10"
+                        ? "bg-accent-soft"
                         : "hover:bg-[#faf7f4] dark:hover:bg-[#22201d]"
                     }`}
                   >
@@ -275,23 +308,31 @@ export function InventoryView() {
                         </p>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-[#5e5750] dark:text-[#b5aea6]">
-                      {[item.color || "—", item.size].join(" / ")}
-                    </td>
+                    {invColVis("colorSize") && (
+                      <td className="px-4 py-2.5 text-[#5e5750] dark:text-[#b5aea6]">
+                        {[item.color || "—", item.size].join(" / ")}
+                      </td>
+                    )}
                     <td className={`px-4 py-2.5 text-right font-semibold tabular-nums ${stockTone}`}>
                       {item.stock_qty}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-[#5e5750] dark:text-[#a8a097]">
-                      {formatVnd(item.last_unit_cost_vnd)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-[#5e5750] dark:text-[#a8a097]">
-                      {formatVnd(item.default_sale_price_vnd)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-medium tabular-nums">
-                      {formatVnd(item.inventory_value_vnd)}
-                    </td>
+                    {invColVis("unitCost") && (
+                      <td className="px-4 py-2.5 text-right tabular-nums text-[#5e5750] dark:text-[#a8a097]">
+                        {formatVnd(item.last_unit_cost_vnd)}
+                      </td>
+                    )}
+                    {invColVis("salePrice") && (
+                      <td className="px-4 py-2.5 text-right tabular-nums text-[#5e5750] dark:text-[#a8a097]">
+                        {formatVnd(item.default_sale_price_vnd)}
+                      </td>
+                    )}
+                    {invColVis("value") && (
+                      <td className="px-4 py-2.5 text-right font-medium tabular-nums">
+                        {formatVnd(item.inventory_value_vnd)}
+                      </td>
+                    )}
                     <td className="px-4 py-2.5 text-right">
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9f3b49] dark:text-[#e68a98]">
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
                         <History className="h-3.5 w-3.5" strokeWidth={1.75} />
                         {t.inventory.viewLedger}
                       </span>

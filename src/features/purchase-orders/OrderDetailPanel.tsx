@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
+  Grid3X3,
+  Pencil,
   Plus,
   Save,
+  Sparkles,
   Tag,
   TicketPercent,
   Trash2,
@@ -11,6 +16,7 @@ import {
 } from "lucide-react";
 import { TrackingCode } from "@/features/batches/api";
 import { useI18n } from "@/lib/i18n";
+import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
 import {
   extractErrorMessage,
   fenToInput,
@@ -20,13 +26,17 @@ import {
   parseCnyToFen,
   parseVnd,
 } from "@/lib/format";
+import { BulkSkuMatrix } from "./BulkSkuMatrix";
 import {
   PurchaseOrderDetail,
+  PurchaseOrderItemView,
   addOrderItem,
   deleteOrderItem,
   deletePurchaseOrder,
+  duplicatePurchaseOrder,
   getOrderDetail,
   replaceOrderDiscounts,
+  updateOrderItem,
   updatePurchaseOrder,
 } from "./api";
 
@@ -35,6 +45,7 @@ interface OrderDetailPanelProps {
   trackingCodes: TrackingCode[];
   onClose: () => void;
   onChanged: () => void;
+  onSelectOrder?: (orderId: number) => void;
 }
 
 interface DiscountDraft {
@@ -48,14 +59,19 @@ export function OrderDetailPanel({
   trackingCodes,
   onClose,
   onChanged,
+  onSelectOrder,
 }: OrderDetailPanelProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const { prefs } = usePreferences();
+
   const [detail, setDetail] = useState<PurchaseOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showMatrix, setShowMatrix] = useState(false);
 
+  // Order header form state
   const [shopOrderCode, setShopOrderCode] = useState("");
   const [shopName, setShopName] = useState("");
   const [status, setStatus] = useState("ordered");
@@ -66,10 +82,21 @@ export function OrderDetailPanel({
   const [transitShipCny, setTransitShipCny] = useState("");
   const [transitShipVnd, setTransitShipVnd] = useState("");
   const [weightG, setWeightG] = useState("");
+  const [actualWeightG, setActualWeightG] = useState("");
+  const [dimensionsCm, setDimensionsCm] = useState("");
   const [sellerNote, setSellerNote] = useState("");
 
   const [discounts, setDiscounts] = useState<DiscountDraft[]>([]);
 
+  // Inline edit state for an existing SKU item
+  const [editingItemId, setEditingItemId] = useState<number | null>(null);
+  const [editQty, setEditQty] = useState("");
+  const [editOrigCny, setEditOrigCny] = useState("");
+  const [editDiscCny, setEditDiscCny] = useState("");
+  const [editItemStatus, setEditItemStatus] = useState("ok");
+  const [editItemNote, setEditItemNote] = useState("");
+
+  // Quick single-SKU add form
   const [itemName, setItemName] = useState("");
   const [itemColor, setItemColor] = useState("");
   const [itemSize, setItemSize] = useState("Freesize");
@@ -106,6 +133,8 @@ export function OrderDetailPanel({
     setTransitShipCny(fenToInput(d.order.transit_shipping_cny_fen));
     setTransitShipVnd(String(d.order.transit_shipping_vnd || ""));
     setWeightG(d.order.weight_g ? String(d.order.weight_g) : "");
+    setActualWeightG(d.order.actual_weight_g ? String(d.order.actual_weight_g) : "");
+    setDimensionsCm(d.order.dimensions_cm ?? "");
     setSellerNote(d.order.seller_note ?? "");
     setDiscounts(
       d.discounts.map((x) => ({
@@ -119,6 +148,7 @@ export function OrderDetailPanel({
   async function load() {
     setLoading(true);
     setError(null);
+    setEditingItemId(null);
     try {
       const d = await getOrderDetail(orderId);
       syncForm(d);
@@ -160,11 +190,29 @@ export function OrderDetailPanel({
         transit_shipping_cny_fen: parseCnyToFen(transitShipCny),
         transit_shipping_vnd: parseVnd(transitShipVnd),
         weight_g: weightG.trim() ? Number.parseInt(weightG, 10) || null : null,
+        actual_weight_g: actualWeightG.trim()
+          ? Number.parseInt(actualWeightG, 10) || null
+          : null,
+        dimensions_cm: dimensionsCm.trim() || null,
         seller_note: sellerNote || null,
       });
       syncForm(updated);
       setNotice(t.order.savedOrder);
       onChanged();
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDuplicateOrder() {
+    setBusy(true);
+    setError(null);
+    try {
+      const cloned = await duplicatePurchaseOrder(orderId);
+      onChanged();
+      onSelectOrder?.(cloned.order.id);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -187,6 +235,40 @@ export function OrderDetailPanel({
       const updated = await replaceOrderDiscounts(orderId, payload);
       syncForm(updated);
       setNotice(t.order.savedDiscounts);
+      onChanged();
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEditItem(it: PurchaseOrderItemView) {
+    setEditingItemId(it.id);
+    setEditQty(String(it.qty));
+    setEditOrigCny(fenToInput(it.unit_price_cny_fen));
+    setEditDiscCny(fenToInput(it.unit_discounted_cny_fen));
+    setEditItemStatus(it.item_status);
+    setEditItemNote(it.quality_note ?? "");
+  }
+
+  async function handleSaveEditItem(itemId: number) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const origFen = parseCnyToFen(editOrigCny);
+      const discFen = editDiscCny.trim() ? parseCnyToFen(editDiscCny) : origFen;
+      const updated = await updateOrderItem(itemId, {
+        qty: Math.max(1, Number.parseInt(editQty, 10) || 1),
+        unit_price_cny_fen: origFen,
+        unit_discounted_cny_fen: discFen,
+        item_status: editItemStatus,
+        quality_note: editItemNote.trim() || null,
+      });
+      syncForm(updated);
+      setEditingItemId(null);
+      setNotice(lang === "en" ? "Updated SKU line and recalculated costs." : "Đã cập nhật dòng SKU và tính lại giá vốn.");
       onChanged();
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -262,7 +344,9 @@ export function OrderDetailPanel({
   }
 
   const inputClass =
-    "w-full rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-sm text-[#1f1d1b] focus:border-[#9f3b49] focus:outline-none focus:ring-2 focus:ring-[#9f3b49]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee] dark:focus:border-[#e68a98]";
+    "w-full rounded-lg border border-[#dbd4cc] bg-white px-2.5 py-1.5 text-sm text-[#1f1d1b] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20 dark:border-[#35312c] dark:bg-[#141311] dark:text-[#f5f2ee]";
+
+  const baseRate = detail?.pricing.exchange_rate_base_vnd ?? 0;
 
   return (
     <section className="rounded-xl border border-[#e7e2dc] bg-white p-5 dark:border-[#2b2825] dark:bg-[#1a1917]">
@@ -282,7 +366,16 @@ export function OrderDetailPanel({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleDuplicateOrder()}
+            disabled={busy}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] px-2.5 py-1.5 text-xs font-medium text-[#4a4540] transition hover:bg-[#f5f2ee] disabled:opacity-50 dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#252320]"
+          >
+            <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {lang === "en" ? "Duplicate" : "Nhân bản"}
+          </button>
           <button
             type="button"
             onClick={handleDeleteOrder}
@@ -322,7 +415,8 @@ export function OrderDetailPanel({
             </p>
           )}
 
-          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-[#f7f4f0] p-3.5 text-sm sm:grid-cols-4 dark:bg-[#22201d]">
+          {/* Full Sheet-1 pricing summary strip */}
+          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-[#f7f4f0] p-3.5 text-sm sm:grid-cols-5 dark:bg-[#22201d]">
             <div>
               <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
                 {t.order.netOrderCny}
@@ -333,12 +427,18 @@ export function OrderDetailPanel({
             </div>
             <div>
               <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
+                {lang === "en" ? "Net paid (excl. fee)" : "Quy đổi chưa phí CĐ"}
+              </dt>
+              <dd className="mt-0.5 font-semibold tabular-nums">
+                {formatVnd(detail.pricing.net_paid_vnd)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
                 {t.order.rateBase}
               </dt>
               <dd className="mt-0.5 font-semibold tabular-nums">
-                {detail.pricing.exchange_rate_base_vnd > 0
-                  ? formatVnd(detail.pricing.exchange_rate_base_vnd)
-                  : "—"}
+                {baseRate > 0 ? formatVnd(baseRate) : "—"}
               </dd>
             </div>
             <div>
@@ -355,7 +455,7 @@ export function OrderDetailPanel({
               <dt className="text-xs text-[#6f6861] dark:text-[#9c948b]">
                 {t.order.totalCostVnd}
               </dt>
-              <dd className="mt-0.5 font-semibold text-[#9f3b49] tabular-nums dark:text-[#e68a98]">
+              <dd className="mt-0.5 font-semibold text-accent tabular-nums">
                 {formatVnd(detail.pricing.total_cost_vnd)}
               </dd>
             </div>
@@ -404,6 +504,7 @@ export function OrderDetailPanel({
                   <option value="">{t.order.noTracking}</option>
                   {trackingCodes.map((tc) => (
                     <option key={tc.id} value={tc.id}>
+                      {tc.sub_batch ? `${tc.sub_batch} · ` : ""}
                       {tc.tracking_code}
                     </option>
                   ))}
@@ -419,15 +520,32 @@ export function OrderDetailPanel({
                   placeholder="465786"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
-                <span>{t.order.paymentFeeVnd}</span>
+              <div className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+                <div className="flex items-center justify-between">
+                  <span>{t.order.paymentFeeVnd}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const est = estimateFxFeeVnd(
+                        parseVnd(paidVnd),
+                        prefs.defaultFxFeePercent
+                      );
+                      if (est > 0) setPaymentFeeVnd(String(est));
+                    }}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-accent hover:underline"
+                    title={lang === "en" ? "Auto-fill using default FX fee %" : "Tự tính theo % phí mặc định"}
+                  >
+                    <Sparkles className="h-3 w-3" strokeWidth={1.75} />
+                    {prefs.defaultFxFeePercent}%
+                  </button>
+                </div>
                 <input
                   className={`${inputClass} tabular-nums`}
                   value={paymentFeeVnd}
                   onChange={(e) => setPaymentFeeVnd(e.target.value)}
                   placeholder="13567"
                 />
-              </label>
+              </div>
               <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
                 <span>{t.order.domesticShip}</span>
                 <input
@@ -438,7 +556,7 @@ export function OrderDetailPanel({
                 />
               </label>
               <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
-                <span>{t.order.weightG}</span>
+                <span>{lang === "en" ? "Billable weight (g)" : "Cân tính cước (g)"}</span>
                 <input
                   className={`${inputClass} tabular-nums`}
                   value={weightG}
@@ -465,7 +583,26 @@ export function OrderDetailPanel({
                   placeholder="0"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[#5e5750] sm:col-span-2 dark:text-[#a8a097]">
+              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+                <span>{lang === "en" ? "Actual weight (g)" : "Cân thực tế (g)"}</span>
+                <input
+                  className={`${inputClass} tabular-nums`}
+                  value={actualWeightG}
+                  onChange={(e) => setActualWeightG(e.target.value)}
+                  placeholder="2640"
+                />
+              </label>
+              <label className="space-y-1 text-xs font-medium text-[#5e5750] dark:text-[#a8a097]">
+                <span>{lang === "en" ? "Parcel size (cm)" : "Kích thước kiện (cm)"}</span>
+                <input
+                  className={inputClass}
+                  value={dimensionsCm}
+                  onChange={(e) => setDimensionsCm(e.target.value)}
+                  placeholder="52x46x11cm"
+                />
+              </label>
+
+              <label className="space-y-1 text-xs font-medium text-[#5e5750] sm:col-span-2 lg:col-span-4 dark:text-[#a8a097]">
                 <span>{t.order.sellerNote}</span>
                 <input
                   className={inputClass}
@@ -479,7 +616,7 @@ export function OrderDetailPanel({
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#9f3b49] px-3.5 py-1.5 text-sm font-medium text-white transition hover:bg-[#87303d] disabled:opacity-50"
+                className="btn-accent inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {t.order.saveOrder}
@@ -487,10 +624,11 @@ export function OrderDetailPanel({
             </div>
           </form>
 
+          {/* Discounts */}
           <div className="border-t border-[#ece7e1] pt-4 dark:border-[#2b2825]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <TicketPercent className="h-4 w-4 text-[#9f3b49] dark:text-[#e68a98]" strokeWidth={1.75} />
+                <TicketPercent className="h-4 w-4 text-accent" strokeWidth={1.75} />
                 <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
                   {t.order.discountsTitle}
                 </h4>
@@ -513,7 +651,7 @@ export function OrderDetailPanel({
                   type="button"
                   onClick={handleSaveDiscounts}
                   disabled={busy}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#9f3b49] px-2.5 py-1 text-xs font-medium text-[#9f3b49] hover:bg-[#9f3b49]/5 disabled:opacity-50 dark:border-[#e68a98] dark:text-[#e68a98]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-accent-soft px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
                   {t.order.saveDiscounts}
@@ -584,17 +722,44 @@ export function OrderDetailPanel({
             )}
           </div>
 
+          {/* SKU items + Bulk Matrix */}
           <div className="border-t border-[#ece7e1] pt-4 dark:border-[#2b2825]">
-            <div className="flex items-center gap-2">
-              <Tag className="h-4 w-4 text-[#9f3b49] dark:text-[#e68a98]" strokeWidth={1.75} />
-              <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
-                {t.order.itemsTitle(detail.items.length)}
-              </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Tag className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                <h4 className="text-sm font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
+                  {t.order.itemsTitle(detail.items.length)}
+                </h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMatrix((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-accent-soft px-2.5 py-1 text-xs font-medium text-accent transition hover:bg-accent-soft"
+              >
+                <Grid3X3 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {lang === "en" ? "Bulk SKU Matrix (Color × Size)" : "Nhập ma trận Màu × Size"}
+              </button>
             </div>
+
+            {showMatrix && (
+              <BulkSkuMatrix
+                orderId={orderId}
+                onClose={() => setShowMatrix(false)}
+                onAdded={(updated, count) => {
+                  syncForm(updated);
+                  setNotice(
+                    lang === "en"
+                      ? `Added ${count} SKU lines and reallocated unit costs.`
+                      : `Đã thêm hàng loạt ${count} dòng SKU và phân bổ lại giá vốn.`
+                  );
+                  onChanged();
+                }}
+              />
+            )}
 
             {detail.items.length > 0 && (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[820px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#e7e2dc] text-[#6f6861] dark:border-[#2b2825] dark:text-[#9c948b]">
                       <th className="py-2 pr-3 font-medium">{t.order.colProduct}</th>
@@ -602,14 +767,18 @@ export function OrderDetailPanel({
                       <th className="py-2 pr-3 text-right font-medium">{t.order.colQty}</th>
                       <th className="py-2 pr-3 text-right font-medium">{t.order.colOrigCny}</th>
                       <th className="py-2 pr-3 text-right font-medium">{t.order.colDiscCny}</th>
+                      <th className="py-2 pr-3 text-right font-medium">
+                        {lang === "en" ? "Clothing (₫)" : "Giá áo QĐ (₫)"}
+                      </th>
                       <th className="py-2 pr-3 text-right font-medium">{t.order.colUnitOrig}</th>
                       <th className="py-2 pr-3 text-right font-medium">{t.order.colUnitNet}</th>
                       <th className="py-2 pr-2 font-medium">{t.order.colNote}</th>
-                      <th className="py-2 w-8" />
+                      <th className="py-2 w-16" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#f0ebe5] dark:divide-[#262320]">
                     {detail.items.map((it) => {
+                      const isEditing = editingItemId === it.id;
                       const unitOrig =
                         it.allocated_cost_vnd_original != null
                           ? Math.round(it.allocated_cost_vnd_original / Math.max(1, it.qty))
@@ -618,6 +787,86 @@ export function OrderDetailPanel({
                         it.allocated_cost_vnd_net != null
                           ? Math.round(it.allocated_cost_vnd_net / Math.max(1, it.qty))
                           : null;
+                      const clothingNetVnd =
+                        baseRate > 0
+                          ? Math.round((it.unit_discounted_cny_fen * it.qty * baseRate) / 100)
+                          : null;
+
+                      if (isEditing) {
+                        return (
+                          <tr key={it.id} className="bg-[#faf7f4] dark:bg-[#22201d]">
+                            <td className="py-1.5 pr-2 font-medium">{it.product_name}</td>
+                            <td className="py-1.5 pr-2 text-[#5e5750] dark:text-[#b5aea6]">
+                              {[it.color || "—", it.size].join(" / ")}
+                            </td>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                type="number"
+                                min={1}
+                                value={editQty}
+                                onChange={(e) => setEditQty(e.target.value)}
+                                className="w-14 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-right tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                              />
+                            </td>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                value={editOrigCny}
+                                onChange={(e) => setEditOrigCny(e.target.value)}
+                                className="w-16 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-right tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                              />
+                            </td>
+                            <td className="py-1.5 pr-2">
+                              <input
+                                value={editDiscCny}
+                                onChange={(e) => setEditDiscCny(e.target.value)}
+                                className="w-16 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 text-right tabular-nums dark:border-[#35312c] dark:bg-[#141311]"
+                              />
+                            </td>
+                            <td colSpan={3} className="py-1.5 pr-2">
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={editItemStatus}
+                                  onChange={(e) => setEditItemStatus(e.target.value)}
+                                  className="rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 dark:border-[#35312c] dark:bg-[#141311]"
+                                >
+                                  <option value="ok">{t.status.itemOk}</option>
+                                  <option value="defective">{t.status.itemDefective}</option>
+                                  <option value="missing">{t.status.itemMissing}</option>
+                                  <option value="cancelled">{t.status.itemCancelled}</option>
+                                </select>
+                                <input
+                                  value={editItemNote}
+                                  onChange={(e) => setEditItemNote(e.target.value)}
+                                  placeholder={t.order.colNote}
+                                  className="min-w-0 flex-1 rounded border border-[#dbd4cc] bg-white px-1.5 py-0.5 dark:border-[#35312c] dark:bg-[#141311]"
+                                />
+                              </div>
+                            </td>
+                            <td colSpan={2} className="py-1.5 text-right">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSaveEditItem(it.id)}
+                                  disabled={busy}
+                                  className="rounded bg-emerald-600 p-1 text-white hover:bg-emerald-700"
+                                  aria-label="Save"
+                                >
+                                  <Check className="h-3.5 w-3.5" strokeWidth={2} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingItemId(null)}
+                                  className="rounded border border-[#dbd4cc] p-1 text-[#6f6861] dark:border-[#35312c]"
+                                  aria-label="Cancel"
+                                >
+                                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      }
+
                       return (
                         <tr key={it.id}>
                           <td className="py-2 pr-3 font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
@@ -634,9 +883,12 @@ export function OrderDetailPanel({
                             {formatCnyFromFen(it.unit_discounted_cny_fen)}
                           </td>
                           <td className="py-2 pr-3 text-right tabular-nums text-[#6f6861] dark:text-[#9c948b]">
+                            {formatVnd(clothingNetVnd)}
+                          </td>
+                          <td className="py-2 pr-3 text-right tabular-nums text-[#6f6861] dark:text-[#9c948b]">
                             {formatVnd(unitOrig)}
                           </td>
-                          <td className="py-2 pr-3 text-right font-semibold tabular-nums text-[#9f3b49] dark:text-[#e68a98]">
+                          <td className="py-2 pr-3 text-right font-semibold text-accent tabular-nums">
                             {formatVnd(unitNet)}
                           </td>
                           <td className="py-2 pr-2 text-[#6f6861] dark:text-[#9c948b]">
@@ -645,15 +897,26 @@ export function OrderDetailPanel({
                               : it.quality_note || "—"}
                           </td>
                           <td className="py-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteItem(it.id)}
-                              disabled={busy}
-                              className="rounded p-1 text-[#8c847b] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
-                              aria-label={t.order.deleteOrder}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                            </button>
+                            <div className="inline-flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => startEditItem(it)}
+                                disabled={busy}
+                                className="rounded p-1 text-[#8c847b] hover:bg-[#f5f2ee] hover:text-[#1f1d1b] dark:hover:bg-[#252320] dark:hover:text-[#f5f2ee]"
+                                aria-label="Edit SKU"
+                              >
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteItem(it.id)}
+                                disabled={busy}
+                                className="rounded p-1 text-[#8c847b] hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                aria-label="Delete SKU"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -724,7 +987,7 @@ export function OrderDetailPanel({
               <button
                 type="submit"
                 disabled={busy}
-                className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-[#9f3b49] px-3 py-1.5 text-sm font-medium text-white transition hover:bg-[#87303d] disabled:opacity-50 lg:col-span-2"
+                className="btn-accent col-span-2 inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50 lg:col-span-2"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.75} />
                 {t.order.addSku}

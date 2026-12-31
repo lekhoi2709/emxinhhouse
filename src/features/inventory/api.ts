@@ -46,10 +46,15 @@ export interface StockMovementView {
 
 export type StockFilter = "all" | "in_stock" | "low_stock" | "out_of_stock";
 
-export const listInventory = (search?: string, stockFilter?: StockFilter) =>
+export const listInventory = (
+  search?: string,
+  stockFilter?: StockFilter,
+  lowStockThreshold?: number
+) =>
   invokeCommand<InventoryResponse>("list_inventory", {
     search: search ?? "",
     stockFilter: stockFilter ?? "all",
+    lowStockThreshold: lowStockThreshold ?? null,
   });
 
 export const listStockMovements = (variantId?: number | null, limit = 100) =>

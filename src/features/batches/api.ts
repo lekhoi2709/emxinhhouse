@@ -31,6 +31,10 @@ export interface TrackingCode {
   id: number;
   batch_id: number;
   tracking_code: string;
+  sub_batch: string | null;
+  ordered_at: string | null;
+  received_at: string | null;
+  description: string | null;
   first_kg_fee_cny_fen: number | null;
   extra_kg_fee_cny_fen: number | null;
   other_tax_cny_fen: number | null;
@@ -46,6 +50,35 @@ export interface BatchDetail {
   tracking_codes: TrackingCode[];
 }
 
+export interface BatchOverviewRow {
+  batch_id: number;
+  tracking_id: number | null;
+  batch_code: string;
+  sub_batch: string | null;
+  tracking_code: string | null;
+  description: string | null;
+  ordered_at: string | null;
+  received_at: string | null;
+  platform: string;
+  shop_count: number;
+  total_item_qty: number;
+  total_paid_vnd: number;
+  total_payment_fee_vnd: number;
+  net_order_cny_fen: number;
+  net_paid_vnd: number;
+  exchange_rate_base_vnd: number;
+  exchange_rate_effective_vnd: number;
+  items_gross_cny_fen: number;
+  items_gross_vnd: number;
+  items_discounted_cny_fen: number;
+  items_discounted_vnd: number;
+  discount_ship_cny_fen: number;
+  discount_voucher_cny_fen: number;
+  domestic_shipping_cny_fen: number;
+  transit_shipping_cny_fen: number;
+  transit_shipping_vnd: number;
+}
+
 export interface CreateBatchInput {
   batch_code: string;
   sub_batch?: string | null;
@@ -58,6 +91,10 @@ export interface CreateBatchInput {
 export interface TrackingCodeInput {
   batch_id: number;
   tracking_code: string;
+  sub_batch?: string | null;
+  ordered_at?: string | null;
+  received_at?: string | null;
+  description?: string | null;
   first_kg_fee_cny_fen?: number | null;
   extra_kg_fee_cny_fen?: number | null;
   other_tax_cny_fen?: number | null;
@@ -68,6 +105,9 @@ export interface TrackingCodeInput {
 }
 
 export const listBatches = () => invokeCommand<BatchSummary[]>("list_batches");
+
+export const listBatchOverview = () =>
+  invokeCommand<BatchOverviewRow[]>("list_batch_overview");
 
 export const getBatchDetail = (batchId: number) =>
   invokeCommand<BatchDetail>("get_batch_detail", { batchId });

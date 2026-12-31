@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -46,6 +46,7 @@ function formatDateTime(iso: string, lang: "vi" | "en"): string {
 
 export function SalesView() {
   const { t, lang } = useI18n();
+  const pickerRef = useRef<HTMLInputElement | null>(null);
 
   // SKU picker
   const [skus, setSkus] = useState<InventoryItem[]>([]);
@@ -98,8 +99,13 @@ export function SalesView() {
         setConfirmingVoidId(null);
       }
     }
+    const onSearch = () => pickerRef.current?.focus();
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("emxinh:search", onSearch);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("emxinh:search", onSearch);
+    };
   }, []);
 
   const filteredSkus = useMemo(() => {
@@ -276,6 +282,7 @@ export function SalesView() {
                 strokeWidth={1.75}
               />
               <input
+                ref={pickerRef}
                 className={`${inputClass} pl-8`}
                 placeholder={t.sales.pickerSearch}
                 value={pickerSearch}
@@ -655,7 +662,7 @@ export function SalesView() {
                     type="button"
                     onClick={() => void handleVoidSale(selectedDetail.order.id)}
                     disabled={busy}
-                    className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                     {t.sales.confirmVoid}
@@ -665,7 +672,7 @@ export function SalesView() {
                     type="button"
                     onClick={() => setConfirmingVoidId(selectedDetail.order.id)}
                     disabled={busy}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/70 dark:text-red-300 dark:hover:bg-red-950/50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-rose-400 dark:hover:bg-rose-950/40"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                     {t.sales.voidSale}
@@ -677,7 +684,7 @@ export function SalesView() {
                   setSelectedDetail(null);
                   setConfirmingVoidId(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#dbd4cc] px-2.5 py-1.5 text-xs font-medium text-[#4a4540] hover:bg-[#f5f2ee] dark:border-[#35312c] dark:text-[#c7c0b8] dark:hover:bg-[#252320]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900"
               >
                 <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {t.sales.close}
