@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "emxinh.house",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "identifier": "com.emxinhhouse.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -27,7 +27,7 @@
     "active": true,
     "targets": "all",
     "category": "Business",
-    "shortDescription": "Quản lý kho hàng nhập/xuất local cho emxinh.house",
+    "shortDescription": "Local-first inventory and boutique management app for emxinh.house",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
