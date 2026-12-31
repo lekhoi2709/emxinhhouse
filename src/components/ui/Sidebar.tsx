@@ -5,13 +5,16 @@ import {
   Check,
   ChevronsUpDown,
   FileSpreadsheet,
+  LayoutDashboard,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
+  Percent,
   Search,
   Settings,
   ShoppingBag,
   Tag,
+  Users,
   Wallet,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -19,18 +22,21 @@ import { useI18n } from "@/lib/i18n";
 export type WorkspaceId = "warehouse" | "catalog" | "finance";
 
 export type NavSection =
+  | "dashboard"
   | "batches"
   | "products"
   | "inventory"
   | "sales"
   | "imports"
   | "cashflow"
-  | "calculator";
+  | "calculator"
+  | "customers"
+  | "promotions";
 
 export const WORKSPACE_DEFAULT_SECTION: Record<WorkspaceId, NavSection> = {
-  warehouse: "batches",
+  warehouse: "dashboard",
   catalog: "products",
-  finance: "cashflow",
+  finance: "dashboard",
 };
 
 export const SIDEBAR_DEFAULT_WIDTH = 244;
@@ -167,33 +173,39 @@ export function Sidebar({
   > = {
     warehouse: [
       {
+        id: "dashboard",
+        label: lang === "en" ? "Overview" : "Tổng quan",
+        shortcut: "⌘1",
+        icon: <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+      {
         id: "batches",
         label: t.nav.batches,
-        shortcut: "⌘1",
+        shortcut: "⌘2",
         icon: <Package className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
         id: "inventory",
         label: t.nav.inventory,
-        shortcut: "⌘2",
+        shortcut: "⌘3",
         icon: <Boxes className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
         id: "sales",
         label: t.nav.sales,
-        shortcut: "⌘3",
+        shortcut: "⌘4",
         icon: <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
         id: "imports",
         label: t.nav.imports,
-        shortcut: "⌘4",
+        shortcut: "⌘5",
         icon: <FileSpreadsheet className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
         id: "calculator",
         label: lang === "en" ? "Calculator" : "Máy tính",
-        shortcut: "⌘5",
+        shortcut: "⌘6",
         icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
     ],
@@ -205,29 +217,59 @@ export function Sidebar({
         icon: <Tag className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
+        id: "promotions",
+        label: lang === "en" ? "Promotions" : "Khuyến mãi",
+        shortcut: "⌘2",
+        icon: <Percent className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+      {
+        id: "customers",
+        label: lang === "en" ? "Customers" : "Khách hàng",
+        shortcut: "⌘3",
+        icon: <Users className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+      {
         id: "calculator",
         label: lang === "en" ? "Pricing Calculator" : "Tính giá bán",
-        shortcut: "⌘2",
+        shortcut: "⌘4",
         icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
     ],
     finance: [
       {
+        id: "dashboard",
+        label: lang === "en" ? "Overview" : "Tổng quan",
+        shortcut: "⌘1",
+        icon: <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+      {
         id: "cashflow",
         label: lang === "en" ? "Cashflow Ledger" : "Sổ thu chi",
-        shortcut: "⌘1",
+        shortcut: "⌘2",
         icon: <Wallet className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
         id: "sales",
         label: lang === "en" ? "Retail Sales" : "Doanh thu bán lẻ",
-        shortcut: "⌘2",
+        shortcut: "⌘3",
         icon: <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+      {
+        id: "customers",
+        label: lang === "en" ? "Customers" : "Khách hàng",
+        shortcut: "⌘4",
+        icon: <Users className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+      {
+        id: "promotions",
+        label: lang === "en" ? "Promotions" : "Khuyến mãi",
+        shortcut: "⌘5",
+        icon: <Percent className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
         id: "calculator",
         label: lang === "en" ? "Calculator" : "Máy tính",
-        shortcut: "⌘3",
+        shortcut: "⌘6",
         icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
     ],
@@ -239,7 +281,7 @@ export function Sidebar({
   return (
     <aside
       style={{ width: `${effectiveWidth}px` }}
-      className={`relative flex shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/70 py-3 select-none dark:border-zinc-800 dark:bg-zinc-950 ${
+      className={`relative flex h-full shrink-0 flex-col border-r border-border bg-sidebar py-3 select-none ${
         collapsed ? "px-2" : "px-3"
       } ${dragging ? "" : "transition-[width] duration-150 ease-out"}`}
     >
@@ -250,12 +292,13 @@ export function Sidebar({
         }`}
       >
         {!collapsed && (
-          <span className="truncate text-[13.5px] font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+          <span className="truncate text-[13.5px] font-semibold tracking-tight text-foreground">
             emxinh.house
           </span>
         )}
         <button
           type="button"
+          data-tour="sidebar-collapse"
           onClick={() => onToggleCollapse()}
           title={
             collapsed
@@ -275,7 +318,7 @@ export function Sidebar({
                 ? "Collapse sidebar"
                 : "Thu gọn menu"
           }
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
@@ -289,18 +332,20 @@ export function Sidebar({
       {collapsed ? (
         <button
           type="button"
+          data-tour="quick-search"
           onClick={onOpenPalette}
           title={lang === "en" ? "Search (⌘K)" : "Tìm nhanh (⌘K)"}
           aria-label={lang === "en" ? "Search" : "Tìm nhanh"}
-          className="mx-auto mb-3 inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="mx-auto mb-3 inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
         >
           <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>
       ) : (
         <button
           type="button"
+          data-tour="quick-search"
           onClick={onOpenPalette}
-          className="mb-3 flex h-8 w-full items-center justify-between rounded-md border border-zinc-200 bg-white px-2.5 text-xs text-zinc-500 shadow-2xs transition-colors hover:bg-zinc-100/70 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-100"
+          className="mb-3 flex h-8 w-full items-center justify-between rounded-md border border-border bg-surface px-2.5 text-xs text-muted shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground"
         >
           <span className="inline-flex min-w-0 items-center gap-2">
             <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -308,14 +353,18 @@ export function Sidebar({
               {lang === "en" ? "Search..." : "Tìm nhanh..."}
             </span>
           </span>
-          <kbd className="shrink-0 font-mono text-[10px] text-zinc-400 dark:text-zinc-500">
+          <kbd className="shrink-0 font-mono text-[10px] text-muted">
             ⌘K
           </kbd>
         </button>
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-0.5" aria-label={t.nav.ariaLabel}>
+      <nav
+        data-tour="sidebar-nav"
+        className="min-h-0 flex-1 space-y-0.5 overflow-y-auto"
+        aria-label={t.nav.ariaLabel}
+      >
         {navItems.map((item) => {
           const isActive = active === item.id;
           const disabled = !workspaceConfigured;
@@ -331,8 +380,8 @@ export function Sidebar({
                 collapsed ? "justify-center px-0" : "justify-between px-2.5"
               } ${
                 isActive
-                  ? "bg-zinc-200/75 font-medium text-zinc-950 dark:bg-zinc-800 dark:text-zinc-50"
-                  : "font-normal text-zinc-600 hover:bg-zinc-200/50 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
+                  ? "bg-surface-subtle font-medium text-foreground"
+                  : "font-normal text-subtle hover:bg-surface-hover hover:text-foreground"
               } disabled:cursor-not-allowed disabled:opacity-45`}
             >
               <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}>
@@ -342,7 +391,7 @@ export function Sidebar({
                 {!collapsed && <span className="truncate">{item.label}</span>}
               </span>
               {!collapsed && (
-                <span className="shrink-0 font-mono text-[10px] text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100 dark:text-zinc-500">
+                <span className="shrink-0 font-mono text-[10px] text-muted opacity-0 transition-opacity group-hover:opacity-100">
                   {item.shortcut}
                 </span>
               )}
@@ -354,11 +403,11 @@ export function Sidebar({
       {/* Footer: Transparent Workspace Switcher + Equal-Height Settings Button */}
       <div
         ref={switcherRef}
-        className="relative mt-3 border-t border-zinc-200 pt-2.5 dark:border-zinc-800"
+        className="relative mt-3 border-t border-border pt-2.5"
       >
         {switcherOpen && (
           <div
-            className={`absolute z-40 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-950 ${
+            className={`absolute z-40 rounded-lg border border-border bg-surface p-1 shadow-lg ${
               collapsed
                 ? "bottom-0 left-full ml-2 w-60"
                 : "bottom-full left-0 right-0 mb-2"
@@ -378,20 +427,20 @@ export function Sidebar({
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left transition-colors ${
                       selected
-                        ? "bg-zinc-100 text-zinc-950 dark:bg-zinc-800/90 dark:text-zinc-50"
-                        : "text-zinc-700 hover:bg-zinc-100/70 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+                        ? "bg-surface-subtle text-foreground"
+                        : "text-subtle hover:bg-surface-hover hover:text-foreground"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          selected ? "text-accent" : "text-zinc-500 dark:text-zinc-400"
+                          selected ? "text-accent" : "text-muted"
                         }`}
                         strokeWidth={1.75}
                       />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-medium">{ws.title}</p>
-                        <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <p className="truncate text-[11px] text-muted">
                           {ws.subtitle}
                         </p>
                       </div>
@@ -418,14 +467,15 @@ export function Sidebar({
         >
           <button
             type="button"
+            data-tour="workspace-switcher"
             onClick={() => workspaceConfigured && setSwitcherOpen((v) => !v)}
             disabled={!workspaceConfigured}
             title={collapsed ? currentWs.title : undefined}
             aria-label={currentWs.title}
             className={
               collapsed
-                ? "inline-flex h-9 w-9 items-center justify-center rounded-md text-zinc-700 transition-colors hover:bg-zinc-200/70 hover:text-zinc-950 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
-                : "flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 text-left text-zinc-900 transition-colors hover:bg-zinc-200/70 disabled:opacity-50 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                ? "inline-flex h-9 w-9 items-center justify-center rounded-md text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+                : "flex h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 text-left text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
             }
           >
             {collapsed ? (
@@ -434,7 +484,7 @@ export function Sidebar({
               <>
                 <span className="flex min-w-0 items-center gap-2">
                   <CurrentWsIcon
-                    className="h-4 w-4 shrink-0 text-zinc-600 dark:text-zinc-400"
+                    className="h-4 w-4 shrink-0 text-muted"
                     strokeWidth={1.75}
                   />
                   <span className="truncate text-[13px] font-medium">
@@ -442,7 +492,7 @@ export function Sidebar({
                   </span>
                 </span>
                 <ChevronsUpDown
-                  className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+                  className="h-3.5 w-3.5 shrink-0 text-muted"
                   strokeWidth={1.75}
                 />
               </>
@@ -451,13 +501,14 @@ export function Sidebar({
 
           <button
             type="button"
+            data-tour="settings-btn"
             onClick={onOpenSettings}
             title={`${t.nav.settings} (⌘,)`}
             aria-label={t.nav.settings}
             className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors ${
               settingsOpen
-                ? "bg-zinc-200/80 text-zinc-950 dark:bg-zinc-800 dark:text-zinc-50"
-                : "text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+                ? "bg-surface-subtle text-foreground"
+                : "text-muted hover:bg-surface-hover hover:text-foreground"
             }`}
           >
             <Settings className="h-4 w-4" strokeWidth={1.75} />
@@ -482,8 +533,8 @@ export function Sidebar({
         <span
           className={`h-full w-[2px] transition-colors ${
             dragging
-              ? "bg-zinc-400 dark:bg-zinc-500"
-              : "bg-transparent group-hover:bg-zinc-300 dark:group-hover:bg-zinc-700"
+              ? "bg-muted"
+              : "bg-transparent group-hover:bg-border-strong"
           }`}
         />
       </div>

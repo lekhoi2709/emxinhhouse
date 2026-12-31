@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   Boxes,
   Calculator,
   FileSpreadsheet,
   Keyboard,
   Languages,
+  LayoutDashboard,
   Moon,
   Package,
   PanelLeft,
+  Percent,
   Plus,
   Search,
   Settings,
@@ -15,6 +18,7 @@ import {
   SlidersHorizontal,
   Sun,
   Tag,
+  Users,
   Wallet,
 } from "lucide-react";
 import { NavSection, WorkspaceId } from "./Sidebar";
@@ -36,6 +40,7 @@ interface CommandPaletteProps {
   workspaceReady: boolean;
   onNavigate: (section: NavSection, workspace?: WorkspaceId) => void;
   onOpenSettings: () => void;
+  onOpenOnboarding: () => void;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   onOpenShortcuts: () => void;
@@ -49,6 +54,7 @@ export function CommandPalette({
   workspaceReady,
   onNavigate,
   onOpenSettings,
+  onOpenOnboarding,
   themeMode,
   onThemeChange,
   onOpenShortcuts,
@@ -92,6 +98,12 @@ export function CommandPalette({
           run: () => onNavigate("cashflow", "finance"),
         },
         {
+          id: "nav-dashboard",
+          label: lang === "en" ? "Overview & Profit Health" : "Tổng quan & Biên lợi nhuận",
+          icon: LayoutDashboard,
+          run: () => onNavigate("dashboard", "warehouse"),
+        },
+        {
           id: "nav-batches",
           label: t.nav.batches,
           icon: Package,
@@ -126,6 +138,18 @@ export function CommandPalette({
           label: lang === "en" ? "Cashflow Ledger" : "Sổ thu chi",
           icon: Wallet,
           run: () => onNavigate("cashflow", "finance"),
+        },
+        {
+          id: "nav-customers",
+          label: lang === "en" ? "Customers" : "Khách hàng",
+          icon: Users,
+          run: () => onNavigate("customers", "finance"),
+        },
+        {
+          id: "nav-promotions",
+          label: lang === "en" ? "Promotions" : "Khuyến mãi",
+          icon: Percent,
+          run: () => onNavigate("promotions", "catalog"),
         },
         {
           id: "nav-calculator",
@@ -203,6 +227,12 @@ export function CommandPalette({
         run: () => setLang(lang === "vi" ? "en" : "vi"),
       },
       {
+        id: "open-onboarding",
+        label: lang === "en" ? "Open quick start guide" : "Mở hướng dẫn sử dụng",
+        icon: BookOpen,
+        run: onOpenOnboarding,
+      },
+      {
         id: "open-shortcuts",
         label: lang === "en" ? "Show keyboard shortcuts" : "Xem bảng phím tắt",
         hint: "?",
@@ -211,7 +241,7 @@ export function CommandPalette({
       }
     );
     return items;
-  }, [workspaceReady, t, lang, prefs.density, themeMode, sidebarCollapsed, onNavigate, onOpenSettings, onThemeChange, setLang, updatePrefs, onOpenShortcuts, onToggleSidebar]);
+  }, [workspaceReady, t, lang, prefs.density, themeMode, sidebarCollapsed, onNavigate, onOpenSettings, onOpenOnboarding, onThemeChange, setLang, updatePrefs, onOpenShortcuts, onToggleSidebar]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -252,12 +282,12 @@ export function CommandPalette({
       onMouseDown={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+        className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex h-11 items-center gap-2.5 border-b border-zinc-200 px-3.5 dark:border-zinc-800">
-          <Search className="h-4 w-4 text-zinc-400" strokeWidth={1.75} />
+        <div className="flex h-11 items-center gap-2.5 border-b border-border px-3.5">
+          <Search className="h-4 w-4 text-muted" strokeWidth={1.75} />
           <input
             ref={inputRef}
             value={query}
@@ -267,16 +297,16 @@ export function CommandPalette({
                 ? "Type a command or search..."
                 : "Nhập lệnh hoặc tìm màn hình..."
             }
-            className="flex-1 bg-transparent text-sm text-zinc-950 outline-none placeholder:text-zinc-400 dark:text-zinc-50"
+            className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted"
           />
-          <kbd className="rounded border border-zinc-200 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted">
             ESC
           </kbd>
         </div>
 
         <ul className="max-h-80 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <li className="px-3 py-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            <li className="px-3 py-6 text-center text-xs text-muted">
               {lang === "en" ? "No matching commands." : "Không có lệnh phù hợp."}
             </li>
           ) : (
@@ -291,16 +321,16 @@ export function CommandPalette({
                     onClick={() => execute(item)}
                     className={`flex h-9 w-full items-center justify-between rounded-md px-2.5 text-left text-[13px] transition-colors ${
                       active
-                        ? "bg-zinc-100 font-medium text-zinc-950 dark:bg-zinc-800 dark:text-zinc-50"
-                        : "text-zinc-700 hover:bg-zinc-100/70 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+                        ? "bg-surface-subtle font-medium text-foreground"
+                        : "text-subtle hover:bg-surface-hover hover:text-foreground"
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" strokeWidth={1.75} />
+                      <Icon className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} />
                       <span>{item.label}</span>
                     </span>
                     {item.hint && (
-                      <kbd className="rounded border border-zinc-200 px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                      <kbd className="rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] text-muted">
                         {item.hint}
                       </kbd>
                     )}

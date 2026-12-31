@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { CommandPalette } from "@/components/ui/CommandPalette";
+import {
+  CoachMarks,
+  ONBOARDING_STORAGE_KEY,
+} from "@/components/ui/CoachMarks";
 import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
 import {
   NavSection,
@@ -13,9 +17,12 @@ import {
 import { BatchesView } from "@/features/batches/BatchesView";
 import { CalculatorView } from "@/features/calculator/CalculatorView";
 import { CashflowView } from "@/features/cashflow/CashflowView";
+import { CustomersView } from "@/features/customers/CustomersView";
+import { DashboardView } from "@/features/dashboard/DashboardView";
 import { ImportsView } from "@/features/imports/ImportsView";
 import { InventoryView } from "@/features/inventory/InventoryView";
 import { ProductsView } from "@/features/products/ProductsView";
+import { PromotionsView } from "@/features/promotions/PromotionsView";
 import { SalesView } from "@/features/sales/SalesView";
 import { SettingsModal } from "@/features/settings/SettingsModal";
 import { getWorkspaceStatus } from "@/features/settings/api";
@@ -60,9 +67,9 @@ function loadSidebarWidth(): number {
 }
 
 const WORKSPACE_SECTIONS: Record<WorkspaceId, NavSection[]> = {
-  warehouse: ["batches", "inventory", "sales", "imports", "calculator"],
-  catalog: ["products", "calculator"],
-  finance: ["cashflow", "sales", "calculator"],
+  warehouse: ["dashboard", "batches", "inventory", "sales", "imports", "calculator"],
+  catalog: ["products", "promotions", "customers", "calculator"],
+  finance: ["dashboard", "cashflow", "sales", "customers", "promotions", "calculator"],
 };
 
 export default function App() {
@@ -75,6 +82,7 @@ export default function App() {
   const [workspaceReady, setWorkspaceReady] = useState<boolean>(false);
   const [checking, setChecking] = useState<boolean>(true);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
@@ -115,6 +123,8 @@ export default function App() {
       setWorkspaceReady(ws.configured);
       if (!ws.configured) {
         setSettingsOpen(true);
+      } else if (window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "1") {
+        setOnboardingOpen(true);
       }
     } catch {
       setWorkspaceReady(false);
@@ -207,7 +217,7 @@ export default function App() {
   function renderContent() {
     if (checking) {
       return (
-        <div className="py-12 text-sm text-[#6f6861] dark:text-[#9c948b]">
+        <div className="py-12 text-sm text-muted">
           {t.app.loadingWorkspace}
         </div>
       );
@@ -216,10 +226,10 @@ export default function App() {
     if (!workspaceReady) {
       return (
         <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
-          <p className="text-sm font-medium text-[#1f1d1b] dark:text-[#f5f2ee]">
+          <p className="text-sm font-medium text-foreground">
             {t.settings.firstTimeTitle}
           </p>
-          <p className="mt-1 max-w-md text-xs text-[#6f6861] dark:text-[#9c948b]">
+          <p className="mt-1 max-w-md text-xs text-muted">
             {t.settings.folderDesc}
           </p>
           <button
@@ -234,6 +244,8 @@ export default function App() {
     }
 
     switch (section) {
+      case "dashboard":
+        return <DashboardView onNavigate={handleNavigate} />;
       case "batches":
         return <BatchesView />;
       case "products":
@@ -248,11 +260,15 @@ export default function App() {
         return <CashflowView />;
       case "calculator":
         return <CalculatorView />;
+      case "customers":
+        return <CustomersView />;
+      case "promotions":
+        return <PromotionsView />;
     }
   }
 
   return (
-    <div className="flex min-h-screen bg-white text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <Sidebar
         workspace={workspace}
         onSelectWorkspace={handleSelectWorkspace}
@@ -267,7 +283,12 @@ export default function App() {
         width={sidebarWidth}
         onWidthChange={handleSidebarWidthChange}
       />
-      <main className="flex-1 overflow-x-hidden px-7 py-6">{renderContent()}</main>
+      <main
+        data-tour="main-workspace"
+        className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-7 py-6"
+      >
+        {renderContent()}
+      </main>
 
       <SettingsModal
         open={settingsOpen}
@@ -276,8 +297,17 @@ export default function App() {
         onWorkspaceReady={() => {
           setWorkspaceReady(true);
           setSettingsOpen(false);
+          if (window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "1") {
+            setOnboardingOpen(true);
+          }
         }}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenOnboarding={() => setOnboardingOpen(true)}
+      />
+
+      <CoachMarks
+        open={onboardingOpen}
+        onClose={() => setOnboardingOpen(false)}
       />
 
       <CommandPalette
@@ -286,6 +316,7 @@ export default function App() {
         workspaceReady={workspaceReady}
         onNavigate={handleNavigate}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenOnboarding={() => setOnboardingOpen(true)}
         themeMode={mode}
         onThemeChange={setMode}
         onOpenShortcuts={() => setShortcutsOpen(true)}
