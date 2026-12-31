@@ -118,6 +118,7 @@ pub fn allocate_proportional(total: i64, weights: &[(i64, i64)]) -> Vec<(i64, i6
     base.into_iter().map(|(id, share, _)| (id, share)).collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn compute_order_pricing(
     paid_vnd: i64,
     payment_fee_vnd: i64,

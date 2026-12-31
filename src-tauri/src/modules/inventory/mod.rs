@@ -245,7 +245,7 @@ pub async fn sync_purchase_order_stock(
 
     // Collect union of all affected variant_ids in deterministic order
     let mut all_variants: BTreeMap<i64, (i64, Option<i64>)> = desired;
-    for (&variant_id, _) in &recorded {
+    for &variant_id in recorded.keys() {
         all_variants.entry(variant_id).or_insert((0, None));
     }
 

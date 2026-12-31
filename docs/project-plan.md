@@ -2,7 +2,7 @@
 
 Ngày cập nhật: 31/12/2026.
 
-Trạng thái: **kế hoạch mới đã được phê duyệt** theo kiến trúc Local-first Modular Monolith ([architecture.md](architecture.md)).
+Trạng thái: **hoàn thành MVP Giai đoạn 1–5** theo kiến trúc Local-first Modular Monolith ([architecture.md](architecture.md)); sẵn sàng nghiệm thu và chạy thử với dữ liệu thực tế của shop.
 
 > Lưu ý: Tài liệu này thay thế hoàn toàn kế hoạch cũ trong repository.
 

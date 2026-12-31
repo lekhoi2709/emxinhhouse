@@ -153,6 +153,40 @@ pub async fn create_backup(
     })
 }
 
+/// Ensures at least one automatic daily backup exists for the current UTC day (86400s bucket).
+/// Keeps up to 14 most recent automatic daily backups to bound disk usage.
+pub async fn ensure_daily_backup(
+    pool: &SqlitePool,
+    layout: &DataLayout,
+) -> Result<Option<BackupInfo>, AppError> {
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let day_bucket = now_secs / 86_400;
+    let day_tag = format!("daily-{day_bucket}");
+
+    let existing = list_backups(layout)?;
+    if existing.iter().any(|b| b.filename.contains(&day_tag)) {
+        return Ok(None);
+    }
+
+    let created = create_backup(pool, layout, &day_tag).await?;
+
+    // Prune older automatic daily backups beyond 14 files (never touch manual/pre-import/pre-restore).
+    let mut daily_files: Vec<BackupInfo> = list_backups(layout)?
+        .into_iter()
+        .filter(|b| b.filename.contains("-daily-"))
+        .collect();
+    if daily_files.len() > 14 {
+        for stale in daily_files.drain(14..) {
+            let _ = std::fs::remove_file(&stale.path);
+        }
+    }
+
+    Ok(Some(created))
+}
+
 /// Lists all `.db` backups inside `<data_root>/backups/`, newest first.
 pub fn list_backups(layout: &DataLayout) -> Result<Vec<BackupInfo>, AppError> {
     if !layout.backups_dir.exists() {
@@ -185,7 +219,7 @@ pub fn list_backups(layout: &DataLayout) -> Result<Vec<BackupInfo>, AppError> {
         });
     }
 
-    backups.sort_by(|a, b| b.created_unix_secs.cmp(&a.created_unix_secs));
+    backups.sort_by_key(|a| std::cmp::Reverse(a.created_unix_secs));
     Ok(backups)
 }
 

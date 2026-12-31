@@ -15,6 +15,9 @@ use crate::modules::batches::{
     self, BatchDetail, BatchSummary, CreateBatchInput, ImportBatch, TrackingCode,
     TrackingCodeInput, UpdateBatchInput,
 };
+use crate::modules::imports::{
+    self, CommitImportInput, ExportResult, ImportCommitResult, ImportLog, ImportPreview,
+};
 use crate::modules::inventory::{self, InventoryResponse, StockMovementView};
 use crate::modules::products::{
     self, CreateProductInput, CreateVariantInput, Product, ProductVariant, ProductWithVariants,
@@ -52,6 +55,10 @@ pub struct WorkspaceStatus {
 async fn open_workspace(data_root: PathBuf) -> Result<ActiveWorkspace, AppError> {
     let layout = storage::ensure_layout(&data_root)?;
     let pool = db::init_pool(&layout.db_path).await?;
+    // Best-effort automatic daily backup on startup without blocking workspace open on failure.
+    if let Err(err) = storage::ensure_daily_backup(&pool, &layout).await {
+        eprintln!("Daily backup skipped: {err}");
+    }
     Ok(ActiveWorkspace { layout, pool })
 }
 
@@ -467,6 +474,54 @@ async fn get_sale_detail(
     sales::get_sale_detail(&pool, sales_order_id).await
 }
 
+// --- Excel / Google Sheet import & export ---
+
+#[tauri::command]
+async fn preview_xlsx_bytes(
+    file_name: String,
+    bytes: Vec<u8>,
+    state: State<'_, AppState>,
+) -> Result<ImportPreview, AppError> {
+    let pool = active_pool(&state).await?;
+    imports::preview_xlsx_bytes(&pool, file_name, bytes).await
+}
+
+#[tauri::command]
+async fn commit_xlsx_import(
+    input: CommitImportInput,
+    state: State<'_, AppState>,
+) -> Result<ImportCommitResult, AppError> {
+    let (pool, layout) = {
+        let guard = state.workspace.read().await;
+        let ws = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+        (ws.pool.clone(), ws.layout.clone())
+    };
+    imports::commit_xlsx_import(&pool, &layout, input).await
+}
+
+#[tauri::command]
+async fn list_import_logs(state: State<'_, AppState>) -> Result<Vec<ImportLog>, AppError> {
+    let pool = active_pool(&state).await?;
+    imports::list_import_logs(&pool).await
+}
+
+#[tauri::command]
+async fn export_xlsx(
+    kind: String,
+    state: State<'_, AppState>,
+) -> Result<ExportResult, AppError> {
+    let (pool, layout) = {
+        let guard = state.workspace.read().await;
+        let ws = guard
+            .as_ref()
+            .ok_or_else(|| AppError::Validation("Chưa cấu hình thư mục dữ liệu local".into()))?;
+        (ws.pool.clone(), ws.layout.clone())
+    };
+    imports::export_xlsx(&pool, &layout, &kind).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -548,6 +603,11 @@ pub fn run() {
             void_sale,
             list_sales,
             get_sale_detail,
+            // Excel import & export
+            preview_xlsx_bytes,
+            commit_xlsx_import,
+            list_import_logs,
+            export_xlsx,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

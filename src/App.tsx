@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { FileSpreadsheet } from "lucide-react";
 import { NavSection, Sidebar } from "@/components/ui/Sidebar";
 import { BatchesView } from "@/features/batches/BatchesView";
+import { ImportsView } from "@/features/imports/ImportsView";
 import { InventoryView } from "@/features/inventory/InventoryView";
 import { ProductsView } from "@/features/products/ProductsView";
 import { SalesView } from "@/features/sales/SalesView";
@@ -10,39 +10,9 @@ import { getWorkspaceStatus } from "@/features/settings/api";
 import { useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
-function PlannedFeatureView({
-  icon: Icon,
-  title,
-  stage,
-  description,
-}: {
-  icon: typeof FileSpreadsheet;
-  title: string;
-  stage: string;
-  description: string;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="max-w-xl rounded-xl border border-[#e7e2dc] bg-white p-6 dark:border-[#2b2825] dark:bg-[#1a1917]">
-      <div className="flex items-center gap-2.5">
-        <Icon className="h-5 w-5 text-[#9f3b49] dark:text-[#e68a98]" strokeWidth={1.75} />
-        <h2 className="text-lg font-semibold text-[#1f1d1b] dark:text-[#f5f2ee]">
-          {title}
-        </h2>
-      </div>
-      <p className="mt-2 text-sm leading-relaxed text-[#5e5750] dark:text-[#a8a097]">
-        {description}
-      </p>
-      <p className="mt-3 text-xs text-[#8c847b] dark:text-[#7c756c]">
-        {t.app.plannedStage(stage)}
-      </p>
-    </div>
-  );
-}
-
 export default function App() {
   const { mode, setMode } = useTheme();
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [section, setSection] = useState<NavSection>("batches");
   const [workspaceReady, setWorkspaceReady] = useState<boolean>(false);
   const [checking, setChecking] = useState<boolean>(true);
@@ -66,6 +36,28 @@ export default function App() {
     void checkWorkspace();
   }, []);
 
+  useEffect(() => {
+    const sections: NavSection[] = [
+      "batches",
+      "products",
+      "inventory",
+      "sales",
+      "imports",
+      "settings",
+    ];
+    function onKeyDown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const idx = Number.parseInt(e.key, 10) - 1;
+      if (idx < 0 || idx >= sections.length) return;
+      const target = sections[idx];
+      if (!workspaceReady && target !== "settings") return;
+      e.preventDefault();
+      setSection(target);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [workspaceReady]);
+
   function renderContent() {
     if (checking) {
       return (
@@ -74,8 +66,6 @@ export default function App() {
         </div>
       );
     }
-
-    const stageLabel = (n: number) => (lang === "en" ? `Stage ${n}` : `Giai đoạn ${n}`);
 
     switch (section) {
       case "batches":
@@ -87,14 +77,7 @@ export default function App() {
       case "sales":
         return <SalesView />;
       case "imports":
-        return (
-          <PlannedFeatureView
-            icon={FileSpreadsheet}
-            title={t.planned.importsTitle}
-            stage={stageLabel(4)}
-            description={t.planned.importsDesc}
-          />
-        );
+        return <ImportsView />;
       case "settings":
         return (
           <div className="max-w-3xl space-y-4">

@@ -47,7 +47,7 @@ export function Sidebar({
     { id: "products", label: t.nav.products, icon: <Tag className="h-4 w-4" strokeWidth={1.75} /> },
     { id: "inventory", label: t.nav.inventory, icon: <Boxes className="h-4 w-4" strokeWidth={1.75} /> },
     { id: "sales", label: t.nav.sales, icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
-    { id: "imports", label: t.nav.imports, icon: <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />, stage: t.nav.stageShort(4) },
+    { id: "imports", label: t.nav.imports, icon: <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} /> },
     { id: "settings", label: t.nav.settings, icon: <Settings className="h-4 w-4" strokeWidth={1.75} /> },
   ];
 
