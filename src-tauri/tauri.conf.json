@@ -37,7 +37,7 @@
     ],
     "macOS": {
       "dmg": {
-        "background": "installer/dmg-background.png",
+        "background": "./installer/dmg-background.png",
         "windowSize": {
           "width": 660,
           "height": 400
