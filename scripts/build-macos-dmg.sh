@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Custom macOS DMG packager for Em Xinh House.
-# Fixes modern macOS Finder ignoring relative ".background:..." paths in Tauri's bundled create-dmg script
-# by resolving the full POSIX path to the background image and verifying `.DS_Store` contains `backgroundImageAlias`.
+# Custom macOS DMG packager for emxinh.house.
+# - Deep ad-hoc signs the .app bundle (unless already signed by a Developer ID identity)
+#   so macOS Apple Silicon never reports the bundle as "modified".
+# - Resolves the full POSIX path to the 2x Retina background image and verifies
+#   `.DS_Store` contains `backgroundImageAlias`.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="Em Xinh House"
+APP_NAME="emxinh.house"
 APP_BUNDLE="${1:-$ROOT_DIR/src-tauri/target/release/bundle/macos/$APP_NAME.app}"
 BG_IMAGE="$ROOT_DIR/src-tauri/installer/dmg-background.png"
 VOL_ICON="$ROOT_DIR/src-tauri/icons/icon.icns"
-OUT_DIR="$ROOT_DIR/src-tauri/target/release/bundle/dmg"
+OUT_DIR="${2:-$ROOT_DIR/src-tauri/target/release/bundle/dmg}"
 VERSION="$(node -p "require('$ROOT_DIR/src-tauri/tauri.conf.json').version")"
-ARCH="$(uname -m)"
+ARCH="${3:-$(uname -m)}"
 OUT_DMG="$OUT_DIR/${APP_NAME}_${VERSION}_${ARCH}.dmg"
 
 if [[ ! -d "$APP_BUNDLE" ]]; then
@@ -34,7 +36,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cp -R "$APP_BUNDLE" "$STAGING_DIR/"
+# Copy .app preserving symlinks/permissions, strip extended attributes, and seal signature cleanly
+ditto "$APP_BUNDLE" "$STAGING_DIR/$APP_NAME.app"
+xattr -cr "$STAGING_DIR/$APP_NAME.app" 2>/dev/null || true
+
+if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+  codesign --force --deep --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$STAGING_DIR/$APP_NAME.app"
+else
+  codesign --force --deep --sign - --timestamp=none "$STAGING_DIR/$APP_NAME.app"
+fi
+codesign --verify --deep --strict "$STAGING_DIR/$APP_NAME.app"
+echo "Verified code signature for $APP_NAME.app"
+
 ln -s /Applications "$STAGING_DIR/Applications"
 mkdir -p "$STAGING_DIR/.background"
 cp "$BG_IMAGE" "$STAGING_DIR/.background/dmg-background.png"
@@ -44,7 +57,6 @@ if [[ -f "$VOL_ICON" ]]; then
   cp "$VOL_ICON" "$STAGING_DIR/.VolumeIcon.icns"
 fi
 
-# Calculate size with generous headroom
 SIZE_KB="$(du -sk "$STAGING_DIR" | awk '{print $1}')"
 SIZE_MB="$((SIZE_KB / 1024 + 32))"
 
@@ -52,7 +64,6 @@ rm -f "$RW_DMG" "$OUT_DMG"
 hdiutil create -srcfolder "$STAGING_DIR" -volname "$APP_NAME" -fs HFS+ \
   -fsargs "-c c=64,a=16,e=16" -format UDRW -size "${SIZE_MB}m" "$RW_DMG" >/dev/null
 
-# Attach normally (not -nobrowse) so Finder fully resolves the background image alias
 ATTACH_OUT="$(hdiutil attach -readwrite -noverify "$RW_DMG")"
 MOUNT_DIR="$(echo "$ATTACH_OUT" | awk -F'\t' '/\/Volumes\// {print $NF; exit}')"
 VOL_BASENAME="$(basename "$MOUNT_DIR")"
@@ -66,7 +77,7 @@ sleep 1
 
 BG_POSIX="$MOUNT_DIR/.background/dmg-background.png"
 
-osascript <<EOF
+osascript <<EOF || echo "Warning: Finder AppleScript layout skipped (headless runner?)" >&2
 tell application "Finder"
   tell disk "$VOL_BASENAME"
     open
@@ -94,7 +105,6 @@ EOF
 sync
 sleep 2
 
-# Hide .background folder cleanly
 if command -v SetFile >/dev/null 2>&1; then
   SetFile -a V "$MOUNT_DIR/.background" 2>/dev/null || true
 fi

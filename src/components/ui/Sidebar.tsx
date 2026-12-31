@@ -250,8 +250,8 @@ export function Sidebar({
         }`}
       >
         {!collapsed && (
-          <span className="truncate text-[13px] font-semibold tracking-[0.06em] text-zinc-950 dark:text-zinc-50">
-            EMXINH.HOUSE
+          <span className="truncate text-[13.5px] font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+            emxinh.house
           </span>
         )}
         <button

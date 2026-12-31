@@ -12,7 +12,7 @@ function readStoredLang(): Lang {
 
 const vi = {
   app: {
-    title: "Em Xinh House",
+    title: "emxinh.house",
     subtitle: "Quản lý kho local",
     loadingWorkspace: "Đang khởi động cơ sở dữ liệu local...",
     plannedStage: (stage: string) => `Dự kiến triển khai ở ${stage}.`,
@@ -357,7 +357,7 @@ const vi = {
 
 const en: typeof vi = {
   app: {
-    title: "Em Xinh House",
+    title: "emxinh.house",
     subtitle: "Local inventory manager",
     loadingWorkspace: "Starting local database...",
     plannedStage: (stage: string) => `Planned for ${stage}.`,

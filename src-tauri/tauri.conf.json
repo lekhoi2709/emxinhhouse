@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Em Xinh House",
+  "productName": "emxinh.house",
   "version": "0.2.0",
   "identifier": "com.emxinhhouse.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Em Xinh House — Quản lý kho",
+        "title": "emxinh.house",
         "width": 1280,
         "height": 800,
         "minWidth": 960,
@@ -27,7 +27,7 @@
     "active": true,
     "targets": "all",
     "category": "Business",
-    "shortDescription": "Quản lý kho hàng nhập/xuất local cho Em Xinh House",
+    "shortDescription": "Quản lý kho hàng nhập/xuất local cho emxinh.house",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
