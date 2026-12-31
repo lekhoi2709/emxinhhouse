@@ -103,7 +103,7 @@ jobs:
         with:
           name: "emxinh.house ${{ github.ref_name }}"
           draft: true
-          prerelease: false
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') || contains(github.ref_name, '-') }}
           body: |
             Bộ cài đặt desktop chạy hoàn toàn local cho **emxinh.house** (macOS `.dmg` & Windows `.exe` / `.msi`).
 
