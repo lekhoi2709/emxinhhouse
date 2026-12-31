@@ -3,6 +3,12 @@
 All notable changes to **emxinh.house** are documented in this file.
 Pre-release builds (`v0.x.y`) are intended for boutique testing and feedback ahead of `v1.0.0`.
 
+## [0.3.2] — 2026-12-31 (Pre-release)
+
+### Added
+- **Signed In-App Check & Update (macOS & Windows):** Added `tauri-plugin-updater` backed by Ed25519 signing, a new *Updates* tab in Settings with manual update checks, live download progress bar, pre-release (`v0.x`) opt-in toggle, and one-click in-place update & restart.
+- **Automated Signed Release Manifest:** Updated `.github/workflows/release.yml` to sign macOS `.app.tar.gz` and Windows NSIS `.exe` updater artifacts and generate a unified `latest.json` manifest on GitHub Releases.
+
 ## [0.3.1] — 2026-12-31 (Pre-release)
 
 ### Documentation & Release Pipeline
