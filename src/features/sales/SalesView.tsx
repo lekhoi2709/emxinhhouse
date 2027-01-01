@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
-  CheckCircle2,
+  ArrowLeftRight,
   Minus,
   Plus,
   Printer,
@@ -9,18 +8,33 @@ import {
   RotateCcw,
   Search,
   ShoppingBag,
+  Tag,
   Trash2,
   UserPlus,
-  X,
 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
 import { AttachmentGallery } from "@/components/ui/AttachmentGallery";
+import {
+  DateRangeFilter,
+  DateRangeValue,
+  rangeFromPreset,
+} from "@/components/ui/DateRangeFilter";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { StatsStrip } from "@/components/ui/StatsStrip";
 import {
   ResizableTh,
   TableColGroup,
   TableLayoutPicker,
+  useTableSort,
 } from "@/components/ui/TableControls";
+import { useToast } from "@/components/ui/Toast";
+import {
+  getCachedRelativeImageDataUrl,
+  readRelativeImageDataUrl,
+} from "@/features/attachments/api";
 import { TableColumnSpec, useTableLayout } from "@/lib/tableLayout";
 import {
   createCustomer,
@@ -28,6 +42,7 @@ import {
   listCustomers,
 } from "@/features/customers/api";
 import { InventoryItem, listInventory } from "@/features/inventory/api";
+import { listProducts, ProductWithVariants } from "@/features/products/api";
 import {
   computePromotionDiscount,
   listPromotions,
@@ -36,13 +51,16 @@ import {
 import { InvoiceModal } from "@/features/sales/InvoiceModal";
 import { useI18n } from "@/lib/i18n";
 import { extractErrorMessage, formatVnd, parseVnd } from "@/lib/format";
+import { getCached, setCached } from "@/lib/viewCache";
 import {
   SaleOrderDetail,
+  SaleOrderItemView,
   SalesListResponse,
   SalesStatusFilter,
   createSale,
   getSaleDetail,
   listSales,
+  returnOrExchangeSaleItem,
   voidSale,
 } from "./api";
 
@@ -66,23 +84,47 @@ function formatDateTime(iso: string, lang: "vi" | "en"): string {
   });
 }
 
+interface SalesSnapshot {
+  skus: InventoryItem[];
+  salesData: SalesListResponse;
+  customers: CustomerSummary[];
+  promotions: Promotion[];
+}
+
 export function SalesView() {
   const { t, lang } = useI18n();
+  const toast = useToast();
   const pickerRef = useRef<HTMLInputElement | null>(null);
+  const didMountFilterRef = useRef(false);
+  const cachedSales = getCached<SalesSnapshot>("sales:snapshot");
+  const { sort, toggleSort } = useTableSort();
 
-  // SKU picker
-  const [skus, setSkus] = useState<InventoryItem[]>([]);
+  // SKU picker + product thumbnails (loaded from RAM cache / background)
+  const [skus, setSkus] = useState<InventoryItem[]>(cachedSales?.skus ?? []);
+  const [productCovers, setProductCovers] = useState<Record<number, string>>(() => {
+    const map: Record<number, string> = {};
+    const cachedProds = getCached<ProductWithVariants[]>("products");
+    for (const p of cachedProds ?? []) {
+      if (p.product.cover_image_path) {
+        const hit = getCachedRelativeImageDataUrl(p.product.cover_image_path);
+        if (hit) map[p.product.id] = hit;
+      }
+    }
+    return map;
+  });
   const [pickerSearch, setPickerSearch] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(true);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [discountInput, setDiscountInput] = useState("");
+  const [cashTenderedInput, setCashTenderedInput] = useState("");
   const [noteInput, setNoteInput] = useState("");
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
+  const [customers, setCustomers] = useState<CustomerSummary[]>(cachedSales?.customers ?? []);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | "">("");
   const [quickCustOpen, setQuickCustOpen] = useState(false);
   const [quickCustName, setQuickCustName] = useState("");
   const [quickCustPhone, setQuickCustPhone] = useState("");
 
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [promotions, setPromotions] = useState<Promotion[]>(cachedSales?.promotions ?? []);
   const [selectedPromoId, setSelectedPromoId] = useState<number | "">("");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "transfer" | "card">("cash");
   const [invoiceDetail, setInvoiceDetail] = useState<SaleOrderDetail | null>(null);
@@ -103,23 +145,49 @@ export function SalesView() {
   const salesLayout = useTableLayout("sales_history", salesColumnSpecs);
 
   // Sales history
-  const [salesData, setSalesData] = useState<SalesListResponse | null>(null);
+  const [salesData, setSalesData] = useState<SalesListResponse | null>(
+    cachedSales?.salesData ?? null
+  );
   const [statusFilter, setStatusFilter] = useState<SalesStatusFilter>("all");
+  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
+    rangeFromPreset("all")
+  );
   const [selectedDetail, setSelectedDetail] = useState<SaleOrderDetail | null>(null);
   const [confirmingVoidId, setConfirmingVoidId] = useState<number | null>(null);
+
+  // Item return / size exchange modal state
+  const [exchangeItem, setExchangeItem] = useState<SaleOrderItemView | null>(null);
+  const [exMode, setExMode] = useState<"exchange" | "return">("exchange");
+  const [exQty, setExQty] = useState("1");
+  const [exTargetVariantId, setExTargetVariantId] = useState<number | "">("");
+  const [exTargetPrice, setExTargetPrice] = useState("");
+  const [exNote, setExNote] = useState("");
+  const [exBusy, setExBusy] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function refreshAll(filter = statusFilter) {
+  async function refreshAll(
+    filter = statusFilter,
+    from = dateRange.from,
+    to = dateRange.to
+  ) {
     try {
       const [inv, history, custs, promos] = await Promise.all([
         listInventory("", "all"),
-        listSales(filter, 100),
+        listSales(filter, 200, from, to),
         listCustomers(""),
         listPromotions(true),
       ]);
+      if (filter === "all" && !from && !to) {
+        setCached<SalesSnapshot>("sales:snapshot", {
+          skus: inv.items,
+          salesData: history,
+          customers: custs,
+          promotions: promos,
+        });
+      }
       setSkus(inv.items);
       setSalesData(history);
       setCustomers(custs);
@@ -130,18 +198,63 @@ export function SalesView() {
   }
 
   useEffect(() => {
-    void refreshAll("all");
+    void refreshAll("all", null, null);
+    // Hydrate product cover thumbnails asynchronously for fast visual SKU picking
+    void (async () => {
+      try {
+        const prods = getCached<ProductWithVariants[]>("products") ?? (await listProducts(""));
+        const immediate: Record<number, string> = {};
+        const missing: ProductWithVariants[] = [];
+        for (const p of prods) {
+          const path = p.product.cover_image_path;
+          if (!path) continue;
+          const hit = getCachedRelativeImageDataUrl(path);
+          if (hit) immediate[p.product.id] = hit;
+          else missing.push(p);
+        }
+        if (Object.keys(immediate).length > 0) {
+          setProductCovers((prev) => ({ ...prev, ...immediate }));
+        }
+        if (missing.length > 0) {
+          const loaded = await Promise.all(
+            missing.slice(0, 40).map(async (p) => {
+              try {
+                const url = await readRelativeImageDataUrl(p.product.cover_image_path!);
+                return [p.product.id, url] as const;
+              } catch {
+                return null;
+              }
+            })
+          );
+          const fetched: Record<number, string> = {};
+          for (const e of loaded) {
+            if (e) fetched[e[0]] = e[1];
+          }
+          if (Object.keys(fetched).length > 0) {
+            setProductCovers((prev) => ({ ...prev, ...fetched }));
+          }
+        }
+      } catch {
+        // Ignore non-critical thumbnail preload errors
+      }
+    })();
   }, []);
 
   useEffect(() => {
+    if (!didMountFilterRef.current) {
+      didMountFilterRef.current = true;
+      return;
+    }
     void (async () => {
       try {
-        setSalesData(await listSales(statusFilter, 100));
+        setSalesData(
+          await listSales(statusFilter, 200, dateRange.from, dateRange.to)
+        );
       } catch (err) {
         setError(extractErrorMessage(err));
       }
     })();
-  }, [statusFilter]);
+  }, [statusFilter, dateRange.from, dateRange.to]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -161,15 +274,27 @@ export function SalesView() {
 
   const filteredSkus = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
-    if (!q) return skus;
-    return skus.filter(
-      (s) =>
+    return skus.filter((s) => {
+      if (inStockOnly && s.stock_qty <= 0) return false;
+      if (!q) return true;
+      return (
         s.product_name.toLowerCase().includes(q) ||
         s.color.toLowerCase().includes(q) ||
         s.size.toLowerCase().includes(q) ||
         (s.sku_code ?? "").toLowerCase().includes(q)
-    );
-  }, [skus, pickerSearch]);
+      );
+    });
+  }, [skus, pickerSearch, inStockOnly]);
+
+  const singleQuickAddMatch = useMemo(() => {
+    if (!pickerSearch.trim()) return null;
+    const available = filteredSkus.filter((sku) => {
+      const inCart =
+        cart.find((c) => c.item.variant_id === sku.variant_id)?.qty ?? 0;
+      return sku.stock_qty - inCart > 0;
+    });
+    return available.length === 1 ? available[0] : null;
+  }, [filteredSkus, pickerSearch, cart]);
 
   function addToCart(item: InventoryItem) {
     if (item.stock_qty <= 0) return;
@@ -281,14 +406,16 @@ export function SalesView() {
       });
       setCart([]);
       setDiscountInput("");
+      setCashTenderedInput("");
       setNoteInput("");
       setSelectedCustomerId("");
       setSelectedPromoId("");
       setSelectedDetail(created);
-      setNotice(
+      setNotice(null);
+      toast.success(
         t.sales.saleSuccess(created.order.id, formatVnd(created.order.total_vnd))
       );
-      await refreshAll(statusFilter);
+      await refreshAll(statusFilter, dateRange.from, dateRange.to);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -313,8 +440,9 @@ export function SalesView() {
       const updated = await voidSale(orderId, null);
       setSelectedDetail(updated);
       setConfirmingVoidId(null);
-      setNotice(t.sales.voidSuccess(orderId));
-      await refreshAll(statusFilter);
+      setNotice(null);
+      toast.success(t.sales.voidSuccess(orderId));
+      await refreshAll(statusFilter, dateRange.from, dateRange.to);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -322,56 +450,187 @@ export function SalesView() {
     }
   }
 
+  const exchangeCandidates = useMemo(() => {
+    if (!exchangeItem) return [];
+    const inStock = skus.filter(
+      (s) => s.variant_id !== exchangeItem.variant_id && s.stock_qty > 0
+    );
+    // Prioritize same product (different size/color) at the top for 1-click size exchanges
+    return [...inStock].sort((a, b) => {
+      const aSame = a.product_name === exchangeItem.product_name ? 0 : 1;
+      const bSame = b.product_name === exchangeItem.product_name ? 0 : 1;
+      if (aSame !== bSame) return aSame - bSame;
+      return a.product_name.localeCompare(b.product_name);
+    });
+  }, [exchangeItem, skus]);
+
+  function openExchangeModal(item: SaleOrderItemView) {
+    setError(null);
+    setExchangeItem(item);
+    setExMode("exchange");
+    setExQty("1");
+    const sameProduct = skus.find(
+      (s) =>
+        s.variant_id !== item.variant_id &&
+        s.stock_qty > 0 &&
+        s.product_name === item.product_name
+    );
+    const fallback = skus.find(
+      (s) => s.variant_id !== item.variant_id && s.stock_qty > 0
+    );
+    const first = sameProduct ?? fallback ?? null;
+    setExTargetVariantId(first ? first.variant_id : "");
+    setExTargetPrice(
+      String(first?.default_sale_price_vnd ?? item.unit_sale_price_vnd)
+    );
+    setExNote("");
+  }
+
+  async function handleSubmitExchange(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedDetail || !exchangeItem) return;
+    const qtyNum = Number.parseInt(exQty, 10) || 0;
+    if (qtyNum <= 0 || qtyNum > exchangeItem.qty) {
+      setError(
+        lang === "en"
+          ? `Quantity must be between 1 and ${exchangeItem.qty}.`
+          : `Số lượng phải từ 1 đến ${exchangeItem.qty}.`
+      );
+      return;
+    }
+    if (exMode === "exchange" && !exTargetVariantId) {
+      setError(
+        lang === "en"
+          ? "Select an in-stock SKU to exchange into."
+          : "Vui lòng chọn size/mẫu còn tồn để đổi."
+      );
+      return;
+    }
+    setExBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await returnOrExchangeSaleItem({
+        sales_order_id: selectedDetail.order.id,
+        sale_item_id: exchangeItem.id,
+        return_qty: qtyNum,
+        exchange_variant_id:
+          exMode === "exchange" ? Number(exTargetVariantId) : null,
+        exchange_unit_price_vnd:
+          exMode === "exchange" ? parseVnd(exTargetPrice) : null,
+        note: exNote.trim() || null,
+      });
+      setSelectedDetail(updated);
+      setExchangeItem(null);
+      setNotice(null);
+      toast.success(
+        exMode === "exchange"
+          ? lang === "en"
+            ? "Exchanged item and updated stock."
+            : "Đã đổi size/mẫu và tự động cập nhật tồn kho."
+          : lang === "en"
+            ? "Returned item and restored stock."
+            : "Đã nhận trả hàng và hoàn tồn kho."
+      );
+      await refreshAll(statusFilter, dateRange.from, dateRange.to);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setExBusy(false);
+    }
+  }
+
   const inputClass =
     "h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const summary = salesData?.summary;
-  const orders = salesData?.orders ?? [];
+  const orders = useMemo(() => {
+    const raw = salesData?.orders ?? [];
+    if (!sort) return raw;
+    const mul = sort.dir === "asc" ? 1 : -1;
+    return [...raw].sort((a, b) => {
+      switch (sort.key) {
+        case "code":
+          return (a.id - b.id) * mul;
+        case "time":
+          return a.sold_at.localeCompare(b.sold_at) * mul;
+        case "qty":
+          return (a.total_qty - b.total_qty) * mul;
+        case "revenue":
+          return (a.total_vnd - b.total_vnd) * mul;
+        case "cost":
+          return (a.total_cost_vnd - b.total_cost_vnd) * mul;
+        case "profit":
+          return (a.profit_vnd - b.profit_vnd) * mul;
+        case "status":
+          return a.status.localeCompare(b.status) * mul;
+        default:
+          return 0;
+      }
+    });
+  }, [salesData, sort]);
+
+  const cashTendered = parseVnd(cashTenderedInput);
+  const cashChange = cashTendered - cartTotals.total;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          {t.sales.title}
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          {t.sales.subtitle}
-        </p>
-      </header>
+    <div className="space-y-4">
+      <PageHeader title={t.sales.title} subtitle={t.sales.subtitle} />
 
-      {notice && (
-        <p className="inline-flex w-full items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{notice}</span>
-        </p>
-      )}
-      {error && (
-        <p className="inline-flex w-full items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
-          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{error}</span>
-        </p>
-      )}
+      {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
       {/* Split POS workspace: SKU picker + Active sale slip */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Fast SKU picker — stretches smoothly to match right card height with zero bottom gap */}
         <section className="flex flex-col rounded-xl border border-border bg-surface p-4 lg:col-span-7">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-3">
             <h3 className="text-sm font-semibold text-foreground">
               {t.sales.pickerTitle}
             </h3>
-            <div className="relative w-full sm:w-64">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                strokeWidth={1.75}
-              />
-              <input
-                ref={pickerRef}
-                className={`${inputClass} pl-8`}
-                placeholder={t.sales.pickerSearch}
-                value={pickerSearch}
-                onChange={(e) => setPickerSearch(e.target.value)}
-              />
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setInStockOnly((v) => !v)}
+                aria-pressed={inStockOnly}
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                  inStockOnly
+                    ? "border-accent-soft bg-accent-soft text-accent"
+                    : "border-border-strong bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    inStockOnly ? "bg-emerald-500" : "bg-muted/50"
+                  }`}
+                />
+                <span>{lang === "en" ? "In stock" : "Còn hàng"}</span>
+              </button>
+              <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-initial">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                  strokeWidth={1.75}
+                />
+                <input
+                  ref={pickerRef}
+                  className={`${inputClass} pl-8 ${singleQuickAddMatch ? "pr-14" : ""}`}
+                  placeholder={t.sales.pickerSearch}
+                  value={pickerSearch}
+                  onChange={(e) => setPickerSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && singleQuickAddMatch) {
+                      e.preventDefault();
+                      addToCart(singleQuickAddMatch);
+                      setPickerSearch("");
+                    }
+                  }}
+                />
+                {singleQuickAddMatch && (
+                  <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted">
+                    ↵ +1
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -387,36 +646,54 @@ export function SalesView() {
                   cart.find((c) => c.item.variant_id === sku.variant_id)?.qty ?? 0;
                 const remaining = sku.stock_qty - inCart;
                 const disabled = remaining <= 0;
+                const coverUrl = productCovers[sku.product_id];
                 return (
                   <div
                     key={sku.variant_id}
                     className="flex items-center justify-between gap-3 py-2.5 text-sm"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">
-                        {sku.product_name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted tabular-nums">
-                        {[sku.color || "—", sku.size].join(" / ")} ·{" "}
-                        {sku.stock_qty > 0 ? (
-                          <span className="text-emerald-700 dark:text-emerald-300">
-                            {t.sales.inStockTag(remaining)}
-                          </span>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-subtle">
+                        {coverUrl ? (
+                          <img
+                            src={coverUrl}
+                            alt={sku.product_name}
+                            className="h-full w-full object-cover"
+                          />
                         ) : (
-                          <span className="text-muted">
-                            {t.sales.outOfStockTag}
-                          </span>
+                          <Tag className="h-3.5 w-3.5 text-muted/60" strokeWidth={1.6} />
                         )}
-                        {sku.last_unit_cost_vnd != null && (
-                          <span> · {formatVnd(sku.last_unit_cost_vnd)}</span>
-                        )}
-                      </p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-medium text-foreground">
+                          {sku.product_name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted tabular-nums">
+                          {[sku.color || "—", sku.size].join(" / ")} ·{" "}
+                          {sku.stock_qty > 0 ? (
+                            <span className="text-emerald-700 dark:text-emerald-300">
+                              {t.sales.inStockTag(remaining)}
+                            </span>
+                          ) : (
+                            <span className="text-muted">
+                              {t.sales.outOfStockTag}
+                            </span>
+                          )}
+                          {sku.default_sale_price_vnd != null && sku.default_sale_price_vnd > 0 ? (
+                            <span className="font-medium text-foreground">
+                              {" "}· {formatVnd(sku.default_sale_price_vnd)}
+                            </span>
+                          ) : sku.last_unit_cost_vnd != null ? (
+                            <span> · {formatVnd(sku.last_unit_cost_vnd)}</span>
+                          ) : null}
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => addToCart(sku)}
                       disabled={disabled}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs font-medium text-subtle transition hover:border-accent-soft hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       {t.sales.addToCart}
@@ -694,10 +971,70 @@ export function SalesView() {
                 </div>
               </dl>
 
+              {/* Cash tendered & change helper when paying by cash */}
+              {paymentMethod === "cash" && cartTotals.total > 0 && (
+                <div className="space-y-2 rounded-lg border border-border bg-surface-subtle/50 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-muted">
+                      {lang === "en" ? "Cash received (₫)" : "Khách đưa (₫)"}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[
+                        { label: lang === "en" ? "Exact" : "Đủ", amount: cartTotals.total },
+                        { label: "200k", amount: 200_000 },
+                        { label: "500k", amount: 500_000 },
+                        { label: "1tr", amount: 1_000_000 },
+                      ].map((q) => (
+                        <button
+                          key={q.label}
+                          type="button"
+                          onClick={() => setCashTenderedInput(String(q.amount))}
+                          className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10.5px] font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      uiSize="sm"
+                      inputMode="numeric"
+                      className="font-mono tabular-nums"
+                      value={cashTenderedInput}
+                      onChange={(e) => setCashTenderedInput(e.target.value)}
+                      placeholder={String(cartTotals.total)}
+                    />
+                    {cashTendered > 0 && (
+                      <div className="shrink-0 text-right tabular-nums">
+                        <span className="block text-[10px] text-muted">
+                          {cashChange >= 0
+                            ? lang === "en"
+                              ? "Change"
+                              : "Tiền thối"
+                            : lang === "en"
+                              ? "Short"
+                              : "Còn thiếu"}
+                        </span>
+                        <span
+                          className={`text-xs font-semibold ${
+                            cashChange >= 0
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-rose-600 dark:text-rose-400"
+                          }`}
+                        >
+                          {formatVnd(Math.abs(cashChange))}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={busy || cart.length === 0}
-                className="btn-accent inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-accent inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-md px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Receipt className="h-4 w-4" strokeWidth={1.75} />
                 {t.sales.completeSale}
@@ -707,84 +1044,77 @@ export function SalesView() {
         </section>
       </div>
 
-      {/* Reconciled sales report summary */}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <dt className="text-xs text-muted">{t.sales.statOrders}</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums">
-            {summary?.order_count ?? 0}
-          </dd>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <dt className="text-xs text-muted">{t.sales.statUnits}</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums">
-            {summary?.total_qty ?? 0}
-          </dd>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <dt className="text-xs text-muted">{t.sales.statRevenue}</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums">
-            {formatVnd(summary?.total_revenue_vnd ?? 0)}
-          </dd>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <dt className="text-xs text-muted">{t.sales.statProfit}</dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-            {formatVnd(summary?.total_profit_vnd ?? 0)}
-          </dd>
-        </div>
-      </dl>
+      {/* Unified hairline sales report strip */}
+      <StatsStrip
+        columns={4}
+        items={[
+          { label: t.sales.statOrders, value: summary?.order_count ?? 0 },
+          { label: t.sales.statUnits, value: summary?.total_qty ?? 0 },
+          {
+            label: t.sales.statRevenue,
+            value: formatVnd(summary?.total_revenue_vnd ?? 0),
+          },
+          {
+            label: t.sales.statProfit,
+            value: formatVnd(summary?.total_profit_vnd ?? 0),
+            valueClassName: "text-emerald-700 dark:text-emerald-300",
+          },
+        ]}
+      />
 
-      {/* Sales history table */}
-      <section className="rounded-xl border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Sales history table — flush single-border card (no nested table frame) */}
+      <section className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-accent" strokeWidth={1.75} />
             <h3 className="text-sm font-semibold text-foreground">
               {t.sales.historyTitle}
             </h3>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "all", label: t.sales.filterAll },
-                { id: "completed", label: t.sales.filterCompleted },
-                { id: "voided", label: t.sales.filterVoided },
-              ] as { id: SalesStatusFilter; label: string }[]
-            ).map((f) => {
-              const active = statusFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setStatusFilter(f.id)}
-                  className={`inline-flex h-8 items-center rounded-md px-2.5 text-xs font-medium transition ${
-                    active
-                      ? "bg-foreground text-background"
-                      : "border border-border bg-surface text-subtle hover:bg-surface-hover"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            <DateRangeFilter value={dateRange} onChange={setDateRange} size="sm" />
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: "all", label: t.sales.filterAll },
+                  { id: "completed", label: t.sales.filterCompleted },
+                  { id: "voided", label: t.sales.filterVoided },
+                ] as { id: SalesStatusFilter; label: string }[]
+              ).map((f) => {
+                const active = statusFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`inline-flex h-8 items-center rounded-md px-2.5 text-xs font-medium transition ${
+                      active
+                        ? "bg-foreground text-background"
+                        : "border border-border bg-surface text-subtle hover:bg-surface-hover"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
             <TableLayoutPicker layout={salesLayout} />
           </div>
         </div>
 
         {orders.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">
+          <p className="px-4 py-8 text-center text-sm text-muted">
             {t.sales.noHistory}
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="overflow-x-auto">
             <table
               style={{ width: `${salesLayout.totalWidth}px`, minWidth: "100%" }}
-              className="table-fixed border-collapse text-left text-sm"
+              className="table-fixed border-collapse text-left text-[13px]"
             >
               <TableColGroup layout={salesLayout} />
               <thead>
-                <tr className="border-b border-border text-xs text-muted">
+                <tr className="border-b border-border bg-surface-subtle/60 text-xs font-medium text-muted">
                   {salesLayout.visibleColumns.map((col) => (
                     <ResizableTh
                       key={col.key}
@@ -792,7 +1122,10 @@ export function SalesView() {
                       layout={salesLayout}
                       draggingKey={dragCol}
                       onDragKeyChange={setDragCol}
-                      className="px-3 py-2"
+                      sortable
+                      sort={sort}
+                      onSort={toggleSort}
+                      className="px-4 py-2.5"
                     />
                   ))}
                 </tr>
@@ -805,7 +1138,7 @@ export function SalesView() {
                     <tr
                       key={o.id}
                       onClick={() => void handleOpenSale(o.id)}
-                      className={`cursor-pointer transition ${
+                      className={`cursor-pointer transition-colors ${
                         isSelected
                           ? "bg-accent-soft"
                           : "hover:bg-surface-hover"
@@ -815,13 +1148,13 @@ export function SalesView() {
                         switch (col.key) {
                           case "code":
                             return (
-                              <td key={col.key} className="truncate whitespace-nowrap px-3 py-2.5 font-mono text-xs font-semibold">
+                              <td key={col.key} className="truncate whitespace-nowrap px-4 py-2.5 font-mono text-xs font-semibold">
                                 {o.invoice_code || `#${o.id}`}
                               </td>
                             );
                           case "time":
                             return (
-                              <td key={col.key} className="truncate px-3 py-2.5 text-xs text-subtle">
+                              <td key={col.key} className="truncate px-4 py-2.5 text-xs text-subtle">
                                 <span className="whitespace-nowrap tabular-nums">
                                   {formatDateTime(o.sold_at, lang)}
                                 </span>
@@ -831,31 +1164,31 @@ export function SalesView() {
                             );
                           case "qty":
                             return (
-                              <td key={col.key} className="truncate whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
+                              <td key={col.key} className="truncate whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
                                 {o.total_qty}
                               </td>
                             );
                           case "revenue":
                             return (
-                              <td key={col.key} className="truncate whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">
+                              <td key={col.key} className="truncate whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums">
                                 {formatVnd(o.total_vnd)}
                               </td>
                             );
                           case "cost":
                             return (
-                              <td key={col.key} className="truncate whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-muted">
+                              <td key={col.key} className="truncate whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-muted">
                                 {formatVnd(o.total_cost_vnd)}
                               </td>
                             );
                           case "profit":
                             return (
-                              <td key={col.key} className="truncate whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                              <td key={col.key} className="truncate whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
                                 {isVoided ? "—" : formatVnd(o.profit_vnd)}
                               </td>
                             );
                           case "status":
                             return (
-                              <td key={col.key} className="whitespace-nowrap px-3 py-2.5">
+                              <td key={col.key} className="whitespace-nowrap px-4 py-2.5">
                                 <span
                                   className={`inline-block rounded-md border px-2 py-0.5 text-xs font-medium ${
                                     isVoided
@@ -880,30 +1213,41 @@ export function SalesView() {
         )}
       </section>
 
-      {/* Selected sale detail panel */}
-      {selectedDetail && (
-        <section className="rounded-xl border border-border bg-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-            <div>
-              <h4 className="text-base font-semibold text-foreground">
-                {selectedDetail.order.invoice_code || t.sales.detailTitle(selectedDetail.order.id)}
-              </h4>
-              <p className="mt-0.5 text-xs tabular-nums text-muted">
-                {formatDateTime(selectedDetail.order.sold_at, lang)}
-                {selectedDetail.order.customer_name
-                  ? ` · ${selectedDetail.order.customer_name}`
-                  : ""}
-                {selectedDetail.order.promotion_name
-                  ? ` · ${selectedDetail.order.promotion_name}`
-                  : ""}
-                {selectedDetail.order.note ? ` · ${selectedDetail.order.note}` : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
+      {/* Selected sale detail pop-up modal */}
+      <Modal
+        open={selectedDetail != null}
+        onClose={() => {
+          setSelectedDetail(null);
+          setConfirmingVoidId(null);
+        }}
+        size="lg"
+        title={
+          selectedDetail
+            ? selectedDetail.order.invoice_code ||
+              t.sales.detailTitle(selectedDetail.order.id)
+            : ""
+        }
+        subtitle={
+          selectedDetail ? (
+            <span className="tabular-nums">
+              {formatDateTime(selectedDetail.order.sold_at, lang)}
+              {selectedDetail.order.customer_name
+                ? ` · ${selectedDetail.order.customer_name}`
+                : ""}
+              {selectedDetail.order.promotion_name
+                ? ` · ${selectedDetail.order.promotion_name}`
+                : ""}
+              {selectedDetail.order.note ? ` · ${selectedDetail.order.note}` : ""}
+            </span>
+          ) : undefined
+        }
+        headerActions={
+          selectedDetail ? (
+            <>
               <button
                 type="button"
                 onClick={() => setInvoiceDetail(selectedDetail)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {lang === "en" ? "Invoice" : "Hoá đơn"}
@@ -930,71 +1274,304 @@ export function SalesView() {
                     {t.sales.voidSale}
                   </button>
                 ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDetail(null);
-                  setConfirmingVoidId(null);
-                }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t.sales.close}
-              </button>
+            </>
+          ) : undefined
+        }
+      >
+        {selectedDetail && (
+          <div className="space-y-4">
+            {/* Compact order summary strip */}
+            <dl className="grid grid-cols-3 gap-2.5 rounded-lg bg-surface-subtle p-3 text-xs">
+              <div>
+                <dt className="text-muted">{t.sales.totalCollect}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                  {formatVnd(selectedDetail.order.total_vnd)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">{t.sales.estCost}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-subtle">
+                  {formatVnd(selectedDetail.order.total_cost_vnd)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">{t.sales.colProfit}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  {selectedDetail.order.status === "voided"
+                    ? "—"
+                    : formatVnd(selectedDetail.order.profit_vnd)}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-surface-subtle/60 text-[11px] text-muted">
+                    <th className="px-3 py-2 font-medium">{t.order.colProduct}</th>
+                    <th className="px-3 py-2 font-medium">{t.order.colColorSize}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t.sales.colQty}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t.sales.unitPriceLabel}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t.inventory.colUnitCost}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t.sales.colProfit}</th>
+                    {selectedDetail.order.status === "completed" && (
+                      <th className="px-3 py-2 text-right font-medium" />
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {selectedDetail.items.map((it) => (
+                    <tr key={it.id}>
+                      <td className="px-3 py-2 font-medium text-foreground">
+                        {it.product_name}
+                      </td>
+                      <td className="px-3 py-2 text-subtle">
+                        {[it.color || "—", it.size].join(" / ")}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{it.qty}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {formatVnd(it.unit_sale_price_vnd)}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-muted">
+                        {formatVnd(it.unit_cost_vnd_snapshot)}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                        {formatVnd(it.line_profit_vnd)}
+                      </td>
+                      {selectedDetail.order.status === "completed" && (
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openExchangeModal(it)}
+                            className="inline-flex h-7 items-center gap-1 rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                          >
+                            <ArrowLeftRight className="h-3 w-3" strokeWidth={1.75} />
+                            <span>{lang === "en" ? "Exchange / Return" : "Đổi / Trả"}</span>
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="border-t border-border pt-3">
+              <AttachmentGallery
+                entityType="sales_order"
+                entityId={selectedDetail.order.id}
+                title={
+                  lang === "en"
+                    ? "Transfer receipt / bill (optional)"
+                    : "Ảnh bill chuyển khoản / chứng từ (không bắt buộc)"
+                }
+                compact
+              />
             </div>
           </div>
+        )}
+      </Modal>
 
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border text-muted">
-                  <th className="py-2 pr-3 font-medium">{t.order.colProduct}</th>
-                  <th className="py-2 pr-3 font-medium">{t.order.colColorSize}</th>
-                  <th className="py-2 pr-3 text-right font-medium">{t.sales.colQty}</th>
-                  <th className="py-2 pr-3 text-right font-medium">{t.sales.unitPriceLabel}</th>
-                  <th className="py-2 pr-3 text-right font-medium">{t.inventory.colUnitCost}</th>
-                  <th className="py-2 text-right font-medium">{t.sales.colProfit}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {selectedDetail.items.map((it) => (
-                  <tr key={it.id}>
-                    <td className="py-2 pr-3 font-medium text-foreground">
-                      {it.product_name}
-                    </td>
-                    <td className="py-2 pr-3 text-subtle">
-                      {[it.color || "—", it.size].join(" / ")}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{it.qty}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
-                      {formatVnd(it.unit_sale_price_vnd)}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums text-muted">
-                      {formatVnd(it.unit_cost_vnd_snapshot)}
-                    </td>
-                    <td className="py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                      {formatVnd(it.line_profit_vnd)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {/* Item Exchange / Return Modal */}
+      <Modal
+        open={exchangeItem != null}
+        onClose={() => setExchangeItem(null)}
+        size="md"
+        title={lang === "en" ? "Exchange size or return item" : "Đổi size / Trả sản phẩm"}
+        subtitle={
+          exchangeItem
+            ? `${exchangeItem.product_name} (${exchangeItem.color || "—"} / ${exchangeItem.size}) · ${lang === "en" ? "Bought" : "Đã mua"}: ${exchangeItem.qty}`
+            : undefined
+        }
+      >
+        {exchangeItem && (
+          <form onSubmit={handleSubmitExchange} className="space-y-4">
+            <div className="inline-flex h-9 w-full items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setExMode("exchange")}
+                className={`flex h-full flex-1 items-center justify-center rounded-[5px] font-medium transition-colors ${
+                  exMode === "exchange"
+                    ? "bg-surface text-foreground shadow-2xs"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {lang === "en" ? "Exchange for another size/SKU" : "Đổi sang size / mẫu khác"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExMode("return")}
+                className={`flex h-full flex-1 items-center justify-center rounded-[5px] font-medium transition-colors ${
+                  exMode === "return"
+                    ? "bg-surface text-foreground shadow-2xs"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {lang === "en" ? "Return & restock" : "Trả hàng (hoàn kho)"}
+              </button>
+            </div>
 
-          <div className="mt-4 border-t border-border pt-3">
-            <AttachmentGallery
-              entityType="sales_order"
-              entityId={selectedDetail.order.id}
-              title={
-                lang === "en"
-                  ? "Transfer receipt / bill (optional)"
-                  : "Ảnh bill chuyển khoản / chứng từ (không bắt buộc)"
-              }
-              compact
-            />
-          </div>
-        </section>
-      )}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5 text-xs">
+                <span className="h-4 font-medium text-subtle">
+                  {lang === "en" ? "Quantity" : "Số lượng đổi / trả"}
+                </span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={exchangeItem.qty}
+                  required
+                  value={exQty}
+                  onChange={(e) => setExQty(e.target.value)}
+                  className="font-mono"
+                />
+              </div>
+
+              {exMode === "exchange" ? (
+                <div className="flex flex-col gap-1.5 text-xs">
+                  <span className="h-4 font-medium text-subtle">
+                    {lang === "en" ? "New unit price (₫)" : "Đơn giá món đổi (₫)"}
+                  </span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    value={exTargetPrice}
+                    onChange={(e) => setExTargetPrice(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5 text-xs">
+                  <span className="h-4 font-medium text-subtle">
+                    {lang === "en" ? "Refund estimate" : "Hoàn lại khách (ước tính)"}
+                  </span>
+                  <div className="flex h-9 items-center rounded-md border border-border bg-surface-subtle px-3 font-mono text-xs font-semibold tabular-nums text-foreground">
+                    {formatVnd(
+                      (Number.parseInt(exQty, 10) || 0) * exchangeItem.unit_sale_price_vnd
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {exMode === "exchange" && (
+              <div className="flex flex-col gap-1.5 text-xs">
+                <span className="h-4 font-medium text-subtle">
+                  {lang === "en" ? "Replacement SKU (in stock)" : "Chọn size / mẫu đổi (đang còn kho)"}
+                </span>
+                <Select
+                  value={exTargetVariantId}
+                  onChange={(e) => {
+                    const nextId = Number(e.target.value);
+                    setExTargetVariantId(nextId);
+                    const found = exchangeCandidates.find((s) => s.variant_id === nextId);
+                    if (found) {
+                      setExTargetPrice(
+                        String(found.default_sale_price_vnd ?? exchangeItem.unit_sale_price_vnd)
+                      );
+                    }
+                  }}
+                >
+                  {exchangeCandidates.length === 0 ? (
+                    <option value="">
+                      {lang === "en" ? "No other in-stock SKU available" : "Không còn biến thể nào khác đang có tồn"}
+                    </option>
+                  ) : (
+                    exchangeCandidates.map((s) => (
+                      <option key={s.variant_id} value={s.variant_id}>
+                        {s.product_name} ({s.color || "—"} / {s.size}) — Còn {s.stock_qty}
+                      </option>
+                    ))
+                  )}
+                </Select>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-subtle">
+                {lang === "en" ? "Note (optional)" : "Ghi chú (tuỳ chọn)"}
+              </span>
+              <Input
+                type="text"
+                value={exNote}
+                onChange={(e) => setExNote(e.target.value)}
+                placeholder={
+                  exMode === "exchange"
+                    ? lang === "en"
+                      ? "e.g., Customer swapped S -> M"
+                      : "VD: Khách đổi size S sang M"
+                    : lang === "en"
+                      ? "e.g., Returned because of fit"
+                      : "VD: Khách mặc không vừa"
+                }
+              />
+            </div>
+
+            {exMode === "exchange" && (
+              <div className="flex items-center justify-between rounded-lg border border-border bg-surface-subtle px-3.5 py-2.5 text-xs tabular-nums">
+                <span className="text-muted">
+                  {lang === "en" ? "Price difference" : "Chênh lệch thanh toán"}
+                </span>
+                {(() => {
+                  const q = Math.max(0, Number.parseInt(exQty, 10) || 0);
+                  const diff = q * (parseVnd(exTargetPrice) - exchangeItem.unit_sale_price_vnd);
+                  if (diff === 0) {
+                    return (
+                      <span className="font-semibold text-foreground">
+                        {lang === "en" ? "Even exchange (0 ₫)" : "Đổi ngang giá (0 ₫)"}
+                      </span>
+                    );
+                  }
+                  return (
+                    <span
+                      className={`font-semibold ${
+                        diff > 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {diff > 0
+                        ? lang === "en"
+                          ? `Customer pays +${formatVnd(diff)}`
+                          : `Khách bù thêm +${formatVnd(diff)}`
+                        : lang === "en"
+                          ? `Refund customer ${formatVnd(-diff)}`
+                          : `Hoàn lại khách ${formatVnd(-diff)}`}
+                    </span>
+                  );
+                })()}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3.5">
+              <button
+                type="button"
+                onClick={() => setExchangeItem(null)}
+                className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              >
+                {lang === "en" ? "Cancel" : "Huỷ"}
+              </button>
+              <button
+                type="submit"
+                disabled={exBusy || (exMode === "exchange" && !exTargetVariantId)}
+                className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              >
+                {exBusy
+                  ? lang === "en"
+                    ? "Processing..."
+                    : "Đang xử lý..."
+                  : exMode === "exchange"
+                    ? lang === "en"
+                      ? "Confirm exchange"
+                      : "Xác nhận đổi hàng"
+                    : lang === "en"
+                      ? "Confirm return"
+                      : "Xác nhận trả hàng"}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       <InvoiceModal
         detail={invoiceDetail}

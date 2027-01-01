@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
   Download,
   FileSpreadsheet,
   History,
   ShieldCheck,
   Upload,
 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useI18n } from "@/lib/i18n";
 import { ORDER_STATUS_CLASS, extractErrorMessage, formatVnd } from "@/lib/format";
+import { getCached, setCached } from "@/lib/viewCache";
 import {
   ImportLog,
   ImportPreview,
@@ -41,7 +41,7 @@ export function ImportsView() {
 
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [batches, setBatches] = useState<PreviewBatch[]>([]);
-  const [logs, setLogs] = useState<ImportLog[]>([]);
+  const [logs, setLogs] = useState<ImportLog[]>(() => getCached<ImportLog[]>("import_logs") ?? []);
 
   const [parsing, setParsing] = useState(false);
   const [committing, setCommitting] = useState(false);
@@ -51,7 +51,9 @@ export function ImportsView() {
 
   async function refreshLogs() {
     try {
-      setLogs(await listImportLogs());
+      const list = await listImportLogs();
+      setCached("import_logs", list);
+      setLogs(list);
     } catch (err) {
       setError(extractErrorMessage(err));
     }
@@ -185,63 +187,55 @@ export function ImportsView() {
   const selectedBatchCount = batches.filter((b) => b.include).length;
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
-          {t.imports.title}
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          {t.imports.subtitle}
-        </p>
-      </header>
+    <div className="space-y-4">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx"
+        onChange={handleFileChange}
+        className="hidden"
+      />
 
-      {notice && (
-        <p className="inline-flex w-full items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{notice}</span>
-        </p>
-      )}
-      {error && (
-        <p className="inline-flex w-full items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
-          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{error}</span>
-        </p>
-      )}
+      <PageHeader
+        title={t.imports.title}
+        subtitle={t.imports.subtitle}
+        actions={
+          <button
+            type="button"
+            disabled={parsing || committing}
+            onClick={() => fileInputRef.current?.click()}
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>{parsing ? t.imports.parsing : t.imports.pickFile}</span>
+          </button>
+        }
+      />
 
-      {/* Step 1: Pick file */}
-      <section className="rounded-xl border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="max-w-2xl">
-            <div className="flex items-center gap-2">
-              <Upload className="h-4 w-4 text-accent" strokeWidth={1.75} />
+      {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
+
+      {/* Step 1: Import instructions / quick upload surface */}
+      {!preview && (
+        <section
+          onClick={() => !parsing && !committing && fileInputRef.current?.click()}
+          className="cursor-pointer rounded-xl border border-dashed border-border-strong bg-surface p-5 transition-colors hover:border-accent-soft hover:bg-surface-hover/50"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+              <Upload className="h-4 w-4" strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-foreground">
                 {t.imports.step1Title}
               </h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                {t.imports.step1Desc}
+              </p>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              {t.imports.step1Desc}
-            </p>
           </div>
-          <div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              disabled={parsing || committing}
-              onClick={() => fileInputRef.current?.click()}
-              className="btn-accent inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium transition disabled:opacity-50"
-            >
-              <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />
-              {parsing ? t.imports.parsing : t.imports.pickFile}
-            </button>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Step 2 & 3: Preview, edit & commit */}
       {preview && (
@@ -263,7 +257,7 @@ export function ImportsView() {
                   setPreview(null);
                   setBatches([]);
                 }}
-                className="rounded-lg border border-border-strong px-3 py-1.5 text-xs font-medium text-subtle hover:bg-surface-hover"
+                className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 {t.imports.resetPreview}
               </button>
@@ -271,7 +265,7 @@ export function ImportsView() {
                 type="button"
                 disabled={committing || selectedBatchCount === 0}
                 onClick={() => void handleCommit()}
-                className="btn-accent inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
+                className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
               >
                 <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {committing ? t.imports.committing : t.imports.commitBtn}
@@ -280,10 +274,7 @@ export function ImportsView() {
           </div>
 
           {preview.already_imported && (
-            <p className="inline-flex w-full items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{t.imports.duplicateWarn}</span>
-            </p>
+            <AlertBanner tone="warning">{t.imports.duplicateWarn}</AlertBanner>
           )}
 
           <div className="space-y-4">
@@ -341,24 +332,24 @@ export function ImportsView() {
                     <table className="w-full min-w-[720px] border-collapse text-left text-xs">
                       <thead>
                         <tr className="border-b border-border text-muted">
-                          <th className="py-1.5 pr-2 font-medium">{t.imports.colInclude}</th>
-                          <th className="py-1.5 pr-2 font-medium">{t.imports.colRow}</th>
-                          <th className="py-1.5 pr-3 font-medium">{t.imports.colShop}</th>
-                          <th className="py-1.5 pr-3 font-medium">{t.imports.colItems}</th>
-                          <th className="py-1.5 pr-3 text-right font-medium">{t.imports.colPaid}</th>
-                          <th className="py-1.5 pr-3 font-medium">{t.imports.colStatus}</th>
-                          <th className="py-1.5 font-medium">{t.imports.colWarnings}</th>
+                          <th className="px-2 py-2 font-medium">{t.imports.colInclude}</th>
+                          <th className="px-2 py-2 font-medium">{t.imports.colRow}</th>
+                          <th className="px-3 py-2 font-medium">{t.imports.colShop}</th>
+                          <th className="px-3 py-2 font-medium">{t.imports.colItems}</th>
+                          <th className="px-3 py-2 text-right font-medium">{t.imports.colPaid}</th>
+                          <th className="px-3 py-2 font-medium">{t.imports.colStatus}</th>
+                          <th className="px-3 py-2 font-medium">{t.imports.colWarnings}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border divide-border">
+                      <tbody className="divide-y divide-border">
                         {b.orders.map((o, oi) => {
                           const allWarnings = [
                             ...o.warnings,
                             ...o.items.flatMap((it) => it.warnings),
                           ];
                           return (
-                            <tr key={`${o.row_number}-${oi}`} className={o.include ? "" : "opacity-50"}>
-                              <td className="py-2 pr-2">
+                            <tr key={`${o.row_number}-${oi}`} className={`transition-colors hover:bg-surface-hover ${o.include ? "" : "opacity-50"}`}>
+                              <td className="px-2 py-2">
                                 <input
                                   type="checkbox"
                                   checked={o.include}
@@ -366,10 +357,10 @@ export function ImportsView() {
                                   className="h-3.5 w-3.5 accent-[var(--accent)]"
                                 />
                               </td>
-                              <td className="py-2 pr-2 font-mono text-muted tabular-nums">
+                              <td className="px-2 py-2 font-mono text-muted tabular-nums">
                                 {o.row_number}
                               </td>
-                              <td className="py-2 pr-3">
+                              <td className="px-3 py-2">
                                 <p className="font-medium text-foreground">
                                   {o.shop_name || "—"}
                                 </p>
@@ -379,7 +370,7 @@ export function ImportsView() {
                                   </p>
                                 )}
                               </td>
-                              <td className="py-2 pr-3">
+                              <td className="px-3 py-2">
                                 {o.items.map((it, ii) => (
                                   <p key={ii} className="text-foreground">
                                     {it.product_name}{" "}
@@ -389,10 +380,10 @@ export function ImportsView() {
                                   </p>
                                 ))}
                               </td>
-                              <td className="py-2 pr-3 text-right font-medium tabular-nums">
+                              <td className="px-3 py-2 text-right font-medium tabular-nums">
                                 {formatVnd(o.paid_vnd)}
                               </td>
-                              <td className="py-2 pr-3">
+                              <td className="px-3 py-2">
                                 <select
                                   value={o.status}
                                   onChange={(e) => updateOrderStatus(bi, oi, e.target.value)}
@@ -404,7 +395,7 @@ export function ImportsView() {
                                   <option value="cancelled">{statusLabel("cancelled")}</option>
                                 </select>
                               </td>
-                              <td className="py-2 text-amber-700 dark:text-amber-300">
+                              <td className="px-3 py-2 text-amber-700 dark:text-amber-300">
                                 {allWarnings.length > 0 ? allWarnings.join(" ") : "—"}
                               </td>
                             </tr>
@@ -432,7 +423,7 @@ export function ImportsView() {
           {t.imports.exportDesc}
         </p>
 
-        <div className="mt-4 flex flex-wrap gap-2.5">
+        <div className="mt-4 flex flex-wrap gap-2">
           {(
             [
               { kind: "inventory", label: t.imports.exportInventory },
@@ -445,7 +436,7 @@ export function ImportsView() {
               type="button"
               disabled={exporting !== null}
               onClick={() => void handleExport(btn.kind)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-xs font-medium text-subtle transition hover:border-accent-soft hover:text-accent disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
               {btn.label}
@@ -455,41 +446,41 @@ export function ImportsView() {
       </section>
 
       {/* Import History */}
-      <section className="rounded-xl border border-border bg-surface p-5">
-        <div className="flex items-center gap-2">
+      <section className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
           <History className="h-4 w-4 text-accent" strokeWidth={1.75} />
           <h3 className="text-sm font-semibold text-foreground">
             {t.imports.historyTitle}
           </h3>
         </div>
         {logs.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">
+          <p className="px-5 py-8 text-center text-sm text-muted">
             {t.imports.noHistory}
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-border text-muted">
-                  <th className="py-2 pr-3 font-medium">{t.imports.colFile}</th>
-                  <th className="py-2 pr-3 font-medium">{t.imports.colTime}</th>
-                  <th className="py-2 pr-3 text-right font-medium">{t.imports.colCounts}</th>
-                  <th className="py-2 font-medium">{t.imports.colBackup}</th>
+                <tr className="border-b border-border bg-surface-subtle/60 text-muted">
+                  <th className="px-4 py-2.5 font-medium">{t.imports.colFile}</th>
+                  <th className="px-4 py-2.5 font-medium">{t.imports.colTime}</th>
+                  <th className="px-4 py-2.5 text-right font-medium">{t.imports.colCounts}</th>
+                  <th className="px-4 py-2.5 font-medium">{t.imports.colBackup}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {logs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="py-2 pr-3 font-medium text-foreground">
+                  <tr key={log.id} className="transition-colors hover:bg-surface-hover">
+                    <td className="px-4 py-2.5 font-medium text-foreground">
                       {log.file_name}
                     </td>
-                    <td className="py-2 pr-3 tabular-nums text-muted">
+                    <td className="px-4 py-2.5 tabular-nums text-muted">
                       {formatTimestamp(log.imported_at, lang)}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <td className="px-4 py-2.5 text-right tabular-nums">
                       {log.batches_imported} / {log.orders_imported} / {log.items_imported}
                     </td>
-                    <td className="py-2 font-mono text-muted">
+                    <td className="px-4 py-2.5 font-mono text-muted">
                       {log.backup_file || "—"}
                     </td>
                   </tr>

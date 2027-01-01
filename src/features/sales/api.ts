@@ -75,16 +75,36 @@ export type SalesStatusFilter = "all" | "completed" | "voided";
 export const createSale = (input: CreateSaleInput) =>
   invokeCommand<SaleOrderDetail>("create_sale", { input });
 
+export interface ReturnOrExchangeSaleItemInput {
+  sales_order_id: number;
+  sale_item_id: number;
+  return_qty: number;
+  exchange_variant_id?: number | null;
+  exchange_unit_price_vnd?: number | null;
+  note?: string | null;
+}
+
 export const voidSale = (salesOrderId: number, reasonNote?: string | null) =>
   invokeCommand<SaleOrderDetail>("void_sale", {
     salesOrderId,
     reasonNote: reasonNote ?? null,
   });
 
-export const listSales = (statusFilter?: SalesStatusFilter, limit = 100) =>
+export const returnOrExchangeSaleItem = (
+  input: ReturnOrExchangeSaleItemInput
+) => invokeCommand<SaleOrderDetail>("return_or_exchange_sale_item", { input });
+
+export const listSales = (
+  statusFilter?: SalesStatusFilter,
+  limit = 100,
+  dateFrom?: string | null,
+  dateTo?: string | null
+) =>
   invokeCommand<SalesListResponse>("list_sales", {
     statusFilter: statusFilter ?? "all",
     limit,
+    dateFrom: dateFrom || null,
+    dateTo: dateTo || null,
   });
 
 export const getSaleDetail = (salesOrderId: number) =>

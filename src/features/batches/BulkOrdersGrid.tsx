@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ClipboardPaste, Plus, Save, Trash2, X } from "lucide-react";
+import { ClipboardPaste, Plus, Save, Trash2 } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { TrackingCode } from "@/features/batches/api";
 import { bulkCreatePurchaseOrders } from "@/features/purchase-orders/api";
@@ -191,23 +191,13 @@ export function BulkOrdersGrid({
     "w-full rounded border border-border-strong bg-surface px-2 py-1 text-xs text-foreground focus:border-[var(--accent)] focus:outline-none";
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="mt-3 space-y-3 rounded-xl border border-accent-soft bg-surface-subtle p-4"
-    >
+    <form onSubmit={handleSubmit} className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h4 className="text-sm font-semibold text-foreground">
-            {lang === "en"
-              ? `Bulk Add Shop Orders (${rows.length} rows)`
-              : `Nhập nhanh nhiều đơn shop (${rows.length} dòng)`}
-          </h4>
-          <p className="text-xs text-muted">
-            {lang === "en"
-              ? `Auto-estimates ${prefs.defaultFxFeePercent}% FX fee from Paid VND. Press Tab across cells or paste TSV from Sheets.`
-              : `Tự gợi ý phí chuyển đổi ${prefs.defaultFxFeePercent}% từ Tiền TT. Nhấn Tab chuyển ô hoặc dán nhiều dòng từ Sheet.`}
-          </p>
-        </div>
+        <p className="text-xs text-muted">
+          {lang === "en"
+            ? `Auto-estimates ${prefs.defaultFxFeePercent}% FX fee from Paid VND. Press Tab across cells or paste TSV from Sheets.`
+            : `Tự gợi ý phí chuyển đổi ${prefs.defaultFxFeePercent}% từ Tiền TT. Nhấn Tab chuyển ô hoặc dán nhiều dòng từ Sheet.`}
+        </p>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-44">
@@ -228,13 +218,6 @@ export function BulkOrdersGrid({
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
             {lang === "en" ? "Add row" : "Thêm dòng"}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-muted hover:bg-surface-hover hover:bg-surface-hover"
-          >
-            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
       </div>

@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  AlertCircle,
   Check,
-  CheckCircle2,
   Copy,
   Grid3X3,
   Pencil,
@@ -14,8 +12,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
 import { AttachmentGallery } from "@/components/ui/AttachmentGallery";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
+import { useToast } from "@/components/ui/Toast";
 import { TrackingCode } from "@/features/batches/api";
 import { useI18n } from "@/lib/i18n";
 import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
@@ -65,13 +67,15 @@ export function OrderDetailPanel({
 }: OrderDetailPanelProps) {
   const { t, lang } = useI18n();
   const { prefs } = usePreferences();
+  const toast = useToast();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const [detail, setDetail] = useState<PurchaseOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [showMatrix, setShowMatrix] = useState(false);
+  const [addMode, setAddMode] = useState<"single" | "matrix">("single");
 
   // Order header form state
   const [shopOrderCode, setShopOrderCode] = useState("");
@@ -89,6 +93,7 @@ export function OrderDetailPanel({
   const [sellerNote, setSellerNote] = useState("");
 
   const [discounts, setDiscounts] = useState<DiscountDraft[]>([]);
+  const [activeTab, setActiveTab] = useState<"items" | "info" | "extras">("items");
 
   // Inline edit state for an existing SKU item
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
@@ -337,6 +342,8 @@ export function OrderDetailPanel({
     setError(null);
     try {
       await deletePurchaseOrder(orderId);
+      setConfirmDeleteOpen(false);
+      toast.success(lang === "en" ? "Shop order deleted." : "Đã xoá đơn shop.");
       onChanged();
       onClose();
     } catch (err) {
@@ -346,436 +353,492 @@ export function OrderDetailPanel({
   }
 
   const inputClass =
-    "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20";
+    "h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const baseRate = detail?.pricing.exchange_rate_base_vnd ?? 0;
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
-        <div>
-          <h3 className="text-base font-semibold text-foreground">
-            {detail?.order.shop_name || t.order.defaultTitle}
-            {detail?.order.shop_order_code ? (
-              <span className="ml-2 font-mono text-xs font-normal text-muted">
-                #{detail.order.shop_order_code}
-              </span>
-            ) : null}
-          </h3>
-          {detail?.order.weight_share_bps != null && (
-            <p className="mt-0.5 text-xs text-muted tabular-nums">
-              {t.order.weightShare(formatBpsPercent(detail.order.weight_share_bps))}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <Modal
+      open={true}
+      onClose={onClose}
+      size="2xl"
+      bodyClassName="p-0"
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{detail?.order.shop_name || t.order.defaultTitle}</span>
+          {detail?.order.shop_order_code ? (
+            <span className="font-mono text-xs font-normal text-muted">
+              #{detail.order.shop_order_code}
+            </span>
+          ) : null}
+        </span>
+      }
+      subtitle={
+        detail?.order.weight_share_bps != null
+          ? t.order.weightShare(formatBpsPercent(detail.order.weight_share_bps))
+          : undefined
+      }
+      headerActions={
+        <>
           <button
             type="button"
             onClick={() => void handleDuplicateOrder()}
             disabled={busy}
-            className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-xs font-medium text-subtle transition hover:bg-surface-hover disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
           >
             <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
             {lang === "en" ? "Duplicate" : "Nhân bản"}
           </button>
           <button
             type="button"
-            onClick={handleDeleteOrder}
+            onClick={() => setConfirmDeleteOpen(true)}
             disabled={busy}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-900/70 dark:text-red-300 dark:hover:bg-red-950/50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
             {t.order.deleteOrder}
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1.5 text-xs font-medium text-subtle transition hover:bg-surface-hover"
-          >
-            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-            {t.order.closeEsc}
-          </button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {loading || !detail ? (
-        <p className="py-6 text-sm text-muted">
+        <p className="py-10 text-center text-sm text-muted">
           {t.order.loading}
         </p>
       ) : (
-        <div className="mt-4 space-y-6">
-          {notice && (
-            <p className="inline-flex w-full items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{notice}</span>
-            </p>
-          )}
-          {error && (
-            <p className="inline-flex w-full items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
-              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{error}</span>
-            </p>
-          )}
+        <div>
+          {/* Flat hairline pricing strip + focused 3-tab switcher */}
+          <div className="border-b border-border bg-surface-subtle/40 px-5 pt-3.5">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 pb-3.5 text-xs sm:grid-cols-5">
+              <div>
+                <dt className="text-[11px] text-muted">{t.order.netOrderCny}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                  {formatCnyFromFen(detail.pricing.net_order_cny_fen)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">
+                  {lang === "en" ? "Net paid (excl. fee)" : "Quy đổi chưa phí CĐ"}
+                </dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                  {formatVnd(detail.pricing.net_paid_vnd)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">{t.order.rateBase}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                  {baseRate > 0 ? formatVnd(baseRate) : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">{t.order.rateEffective}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                  {detail.pricing.exchange_rate_effective_vnd > 0
+                    ? formatVnd(detail.pricing.exchange_rate_effective_vnd)
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-muted">{t.order.totalCostVnd}</dt>
+                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-accent">
+                  {formatVnd(detail.pricing.total_cost_vnd)}
+                </dd>
+              </div>
+            </dl>
 
-          {/* Full Sheet-1 pricing summary strip */}
-          <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface-subtle p-3.5 text-sm sm:grid-cols-5">
-            <div>
-              <dt className="text-xs text-muted">
-                {t.order.netOrderCny}
-              </dt>
-              <dd className="mt-0.5 font-semibold tabular-nums">
-                {formatCnyFromFen(detail.pricing.net_order_cny_fen)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">
-                {lang === "en" ? "Net paid (excl. fee)" : "Quy đổi chưa phí CĐ"}
-              </dt>
-              <dd className="mt-0.5 font-semibold tabular-nums">
-                {formatVnd(detail.pricing.net_paid_vnd)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">
-                {t.order.rateBase}
-              </dt>
-              <dd className="mt-0.5 font-semibold tabular-nums">
-                {baseRate > 0 ? formatVnd(baseRate) : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">
-                {t.order.rateEffective}
-              </dt>
-              <dd className="mt-0.5 font-semibold tabular-nums">
-                {detail.pricing.exchange_rate_effective_vnd > 0
-                  ? formatVnd(detail.pricing.exchange_rate_effective_vnd)
-                  : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-muted">
-                {t.order.totalCostVnd}
-              </dt>
-              <dd className="mt-0.5 font-semibold text-accent tabular-nums">
-                {formatVnd(detail.pricing.total_cost_vnd)}
-              </dd>
-            </div>
-          </dl>
-
-          <form onSubmit={handleSaveOrder} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.shopName}</span>
-                <input
-                  className={inputClass}
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  placeholder="Taozi"
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.shopOrderCode}</span>
-                <input
-                  className={`${inputClass} font-mono`}
-                  value={shopOrderCode}
-                  onChange={(e) => setShopOrderCode(e.target.value)}
-                  placeholder="331701448..."
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.status}</span>
-                <Select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="ordered">{t.status.ordered}</option>
-                  <option value="in_transit">{t.status.in_transit}</option>
-                  <option value="received">{t.status.received}</option>
-                  <option value="cancelled">{t.status.cancelled}</option>
-                </Select>
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.tracking}</span>
-                <Select
-                  value={trackingCodeId}
-                  onChange={(e) => setTrackingCodeId(e.target.value)}
-                >
-                  <option value="">{t.order.noTracking}</option>
-                  {trackingCodes.map((tc) => (
-                    <option key={tc.id} value={tc.id}>
-                      {tc.sub_batch ? `${tc.sub_batch} · ` : ""}
-                      {tc.tracking_code}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.paidVnd}</span>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={paidVnd}
-                  onChange={(e) => setPaidVnd(e.target.value)}
-                  placeholder="465786"
-                />
-              </label>
-              <div className="space-y-1 text-xs font-medium text-subtle">
-                <div className="flex items-center justify-between">
-                  <span>{t.order.paymentFeeVnd}</span>
+            <div className="-mb-px flex items-center gap-5 text-xs">
+              {(
+                [
+                  {
+                    id: "items",
+                    label: `${lang === "en" ? "Items / SKU" : "Sản phẩm / SKU"} (${detail.items.length})`,
+                  },
+                  {
+                    id: "info",
+                    label: lang === "en" ? "Order & Shipping" : "Thông tin & Cước",
+                  },
+                  {
+                    id: "extras",
+                    label: `${lang === "en" ? "Vouchers & Receipts" : "Voucher & Chứng từ"}${discounts.length > 0 ? ` (${discounts.length})` : ""}`,
+                  },
+                ] as const
+              ).map((tabItem) => {
+                const isActive = activeTab === tabItem.id;
+                return (
                   <button
+                    key={tabItem.id}
                     type="button"
-                    onClick={() => {
-                      const est = estimateFxFeeVnd(
-                        parseVnd(paidVnd),
-                        prefs.defaultFxFeePercent
-                      );
-                      if (est > 0) setPaymentFeeVnd(String(est));
-                    }}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-accent hover:underline"
-                    title={lang === "en" ? "Auto-fill using default FX fee %" : "Tự tính theo % phí mặc định"}
+                    onClick={() => setActiveTab(tabItem.id)}
+                    className={`border-b-2 pb-2.5 font-medium transition-colors ${
+                      isActive
+                        ? "border-[var(--accent)] text-foreground"
+                        : "border-transparent text-muted hover:text-foreground"
+                    }`}
                   >
-                    <Sparkles className="h-3 w-3" strokeWidth={1.75} />
-                    {prefs.defaultFxFeePercent}%
+                    {tabItem.label}
                   </button>
-                </div>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={paymentFeeVnd}
-                  onChange={(e) => setPaymentFeeVnd(e.target.value)}
-                  placeholder="13567"
-                />
-              </div>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.domesticShip}</span>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={domesticShip}
-                  onChange={(e) => setDomesticShip(e.target.value)}
-                  placeholder="0.00"
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{lang === "en" ? "Billable weight (g)" : "Cân tính cước (g)"}</span>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={weightG}
-                  onChange={(e) => setWeightG(e.target.value)}
-                  placeholder="4436"
-                />
-              </label>
-
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.transitShipCny}</span>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={transitShipCny}
-                  onChange={(e) => setTransitShipCny(e.target.value)}
-                  placeholder="0.00"
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{t.order.transitShipVnd}</span>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={transitShipVnd}
-                  onChange={(e) => setTransitShipVnd(e.target.value)}
-                  placeholder="0"
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{lang === "en" ? "Actual weight (g)" : "Cân thực tế (g)"}</span>
-                <input
-                  className={`${inputClass} tabular-nums`}
-                  value={actualWeightG}
-                  onChange={(e) => setActualWeightG(e.target.value)}
-                  placeholder="2640"
-                />
-              </label>
-              <label className="space-y-1 text-xs font-medium text-subtle">
-                <span>{lang === "en" ? "Parcel size (cm)" : "Kích thước kiện (cm)"}</span>
-                <input
-                  className={inputClass}
-                  value={dimensionsCm}
-                  onChange={(e) => setDimensionsCm(e.target.value)}
-                  placeholder="52x46x11cm"
-                />
-              </label>
-
-              <label className="space-y-1 text-xs font-medium text-subtle sm:col-span-2 lg:col-span-4">
-                <span>{t.order.sellerNote}</span>
-                <input
-                  className={inputClass}
-                  value={sellerNote}
-                  onChange={(e) => setSellerNote(e.target.value)}
-                  placeholder={t.order.sellerNotePlaceholder}
-                />
-              </label>
+                );
+              })}
             </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={busy}
-                className="btn-accent inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:opacity-50"
-              >
-                <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t.order.saveOrder}
-              </button>
-            </div>
-          </form>
-
-          {/* Discounts */}
-          <div className="border-t border-border pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <TicketPercent className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                <h4 className="text-sm font-semibold text-foreground">
-                  {t.order.discountsTitle}
-                </h4>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDiscounts((prev) => [
-                      ...prev,
-                      { discount_type: "voucher", amount: "", note: "" },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg border border-border-strong px-2.5 py-1 text-xs font-medium text-subtle hover:bg-surface-hover"
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {t.order.addDiscount}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveDiscounts}
-                  disabled={busy}
-                  className="inline-flex items-center gap-1 rounded-lg border border-accent-soft px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft disabled:opacity-50"
-                >
-                  <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {t.order.saveDiscounts}
-                </button>
-              </div>
-            </div>
-
-            {discounts.length === 0 ? (
-              <p className="mt-2 text-xs text-muted">
-                {t.order.noDiscounts}
-              </p>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {discounts.map((d, idx) => (
-                  <div key={idx} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                    <div className="w-36 shrink-0">
-                      <Select
-                        uiSize="sm"
-                        value={d.discount_type}
-                        onChange={(e) =>
-                          setDiscounts((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, discount_type: e.target.value } : x
-                            )
-                          )
-                        }
-                      >
-                        <option value="voucher">{t.order.discountVoucher}</option>
-                        <option value="shipping">{t.order.discountShipping}</option>
-                        <option value="other">{t.order.discountOther}</option>
-                      </Select>
-                    </div>
-                    <input
-                      className="w-28 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs tabular-nums"
-                      placeholder="14.40"
-                      value={d.amount}
-                      onChange={(e) =>
-                        setDiscounts((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, amount: e.target.value } : x
-                          )
-                        )
-                      }
-                    />
-                    <input
-                      className="min-w-[140px] flex-1 rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
-                      placeholder={t.order.discountNotePlaceholder}
-                      value={d.note}
-                      onChange={(e) =>
-                        setDiscounts((prev) =>
-                          prev.map((x, i) =>
-                            i === idx ? { ...x, note: e.target.value } : x
-                          )
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDiscounts((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      className="rounded-lg p-1.5 text-muted hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
-                      aria-label={t.order.deleteOrder}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
-          {/* SKU items + Bulk Matrix */}
-          <div className="border-t border-border pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Tag className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                <h4 className="text-sm font-semibold text-foreground">
-                  {t.order.itemsTitle(detail.items.length)}
-                </h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowMatrix((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-accent-soft px-2.5 py-1 text-xs font-medium text-accent transition hover:bg-accent-soft"
-              >
-                <Grid3X3 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {lang === "en" ? "Bulk SKU Matrix (Color × Size)" : "Nhập ma trận Màu × Size"}
-              </button>
-            </div>
+          <div key={activeTab} className="animate-view-in space-y-4 p-5">
+            {notice && <AlertBanner tone="success">{notice}</AlertBanner>}
+            {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
-            {showMatrix && (
-              <BulkSkuMatrix
-                orderId={orderId}
-                onClose={() => setShowMatrix(false)}
-                onAdded={(updated, count) => {
-                  syncForm(updated);
-                  setNotice(
-                    lang === "en"
-                      ? `Added ${count} SKU lines and reallocated unit costs.`
-                      : `Đã thêm hàng loạt ${count} dòng SKU và phân bổ lại giá vốn.`
-                  );
-                  onChanged();
-                }}
-              />
+            {/* TAB 2: Order Info & Shipping */}
+            {activeTab === "info" && (
+              <form onSubmit={handleSaveOrder} className="space-y-5">
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-foreground">
+                    {lang === "en" ? "Order & Payment" : "Đơn hàng & Thanh toán"}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.shopName}</label>
+                      <input
+                        className={inputClass}
+                        value={shopName}
+                        onChange={(e) => setShopName(e.target.value)}
+                        placeholder="Taozi"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.shopOrderCode}</label>
+                      <input
+                        className={`${inputClass} font-mono`}
+                        value={shopOrderCode}
+                        onChange={(e) => setShopOrderCode(e.target.value)}
+                        placeholder="331701448..."
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.status}</label>
+                      <Select
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value)}
+                      >
+                        <option value="ordered">{t.status.ordered}</option>
+                        <option value="in_transit">{t.status.in_transit}</option>
+                        <option value="received">{t.status.received}</option>
+                        <option value="cancelled">{t.status.cancelled}</option>
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.tracking}</label>
+                      <Select
+                        value={trackingCodeId}
+                        onChange={(e) => setTrackingCodeId(e.target.value)}
+                      >
+                        <option value="">{t.order.noTracking}</option>
+                        {trackingCodes.map((tc) => (
+                          <option key={tc.id} value={tc.id}>
+                            {tc.sub_batch ? `${tc.sub_batch} · ` : ""}
+                            {tc.tracking_code}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.paidVnd}</label>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={paidVnd}
+                        onChange={(e) => setPaidVnd(e.target.value)}
+                        placeholder="465786"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <div className="flex h-4 items-center justify-between gap-2">
+                        <label className="truncate font-medium text-subtle">
+                          {t.order.paymentFeeVnd}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const est = estimateFxFeeVnd(
+                              parseVnd(paidVnd),
+                              prefs.defaultFxFeePercent
+                            );
+                            if (est > 0) setPaymentFeeVnd(String(est));
+                          }}
+                          className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-accent hover:underline"
+                          title={lang === "en" ? "Auto-fill using default FX fee %" : "Tự tính theo % phí mặc định"}
+                        >
+                          <Sparkles className="h-3 w-3" strokeWidth={1.75} />
+                          {prefs.defaultFxFeePercent}%
+                        </button>
+                      </div>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={paymentFeeVnd}
+                        onChange={(e) => setPaymentFeeVnd(e.target.value)}
+                        placeholder="13567"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.domesticShip}</label>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={domesticShip}
+                        onChange={(e) => setDomesticShip(e.target.value)}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">
+                        {lang === "en" ? "Billable weight (g)" : "Cân tính cước (g)"}
+                      </label>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={weightG}
+                        onChange={(e) => setWeightG(e.target.value)}
+                        placeholder="4436"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-t border-border pt-4">
+                  <p className="text-xs font-semibold text-foreground">
+                    {lang === "en" ? "Transit Shipping & Parcel" : "Vận chuyển trung chuyển & Ghi chú"}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.transitShipCny}</label>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={transitShipCny}
+                        onChange={(e) => setTransitShipCny(e.target.value)}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">{t.order.transitShipVnd}</label>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={transitShipVnd}
+                        onChange={(e) => setTransitShipVnd(e.target.value)}
+                        placeholder="0"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">
+                        {lang === "en" ? "Actual weight (g)" : "Cân thực tế (g)"}
+                      </label>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        value={actualWeightG}
+                        onChange={(e) => setActualWeightG(e.target.value)}
+                        placeholder="2640"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <label className="h-4 font-medium text-subtle">
+                        {lang === "en" ? "Parcel size (cm)" : "Kích thước kiện (cm)"}
+                      </label>
+                      <input
+                        className={inputClass}
+                        value={dimensionsCm}
+                        onChange={(e) => setDimensionsCm(e.target.value)}
+                        placeholder="52x46x11cm"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 text-xs sm:col-span-2 lg:col-span-4">
+                      <label className="h-4 font-medium text-subtle">{t.order.sellerNote}</label>
+                      <input
+                        className={inputClass}
+                        value={sellerNote}
+                        onChange={(e) => setSellerNote(e.target.value)}
+                        placeholder={t.order.sellerNotePlaceholder}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end border-t border-border pt-3.5">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-xs font-medium disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    {t.order.saveOrder}
+                  </button>
+                </div>
+              </form>
             )}
 
+            {/* TAB 3: Vouchers & Receipts */}
+            {activeTab === "extras" && (
+              <div className="space-y-5">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <TicketPercent className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                      <h4 className="text-sm font-semibold text-foreground">
+                        {t.order.discountsTitle}
+                      </h4>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDiscounts((prev) => [
+                            ...prev,
+                            { discount_type: "voucher", amount: "", note: "" },
+                          ])
+                        }
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {t.order.addDiscount}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveDiscounts}
+                        disabled={busy}
+                        className="btn-accent inline-flex h-8 items-center gap-1 rounded-md px-3 text-xs font-medium disabled:opacity-50"
+                      >
+                        <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        {t.order.saveDiscounts}
+                      </button>
+                    </div>
+                  </div>
+
+                  {discounts.length === 0 ? (
+                    <p className="mt-2.5 text-xs text-muted">
+                      {t.order.noDiscounts}
+                    </p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {discounts.map((d, idx) => (
+                        <div key={idx} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                          <div className="w-36 shrink-0">
+                            <Select
+                              uiSize="sm"
+                              value={d.discount_type}
+                              onChange={(e) =>
+                                setDiscounts((prev) =>
+                                  prev.map((x, i) =>
+                                    i === idx ? { ...x, discount_type: e.target.value } : x
+                                  )
+                                )
+                              }
+                            >
+                              <option value="voucher">{t.order.discountVoucher}</option>
+                              <option value="shipping">{t.order.discountShipping}</option>
+                              <option value="other">{t.order.discountOther}</option>
+                            </Select>
+                          </div>
+                          <input
+                            className="h-8 w-28 rounded-md border border-border-strong bg-surface px-2.5 text-xs tabular-nums text-foreground outline-none focus:border-accent"
+                            placeholder="14.40"
+                            value={d.amount}
+                            onChange={(e) =>
+                              setDiscounts((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, amount: e.target.value } : x
+                                )
+                              )
+                            }
+                          />
+                          <input
+                            className="h-8 min-w-[140px] flex-1 rounded-md border border-border-strong bg-surface px-2.5 text-xs text-foreground outline-none focus:border-accent"
+                            placeholder={t.order.discountNotePlaceholder}
+                            value={d.note}
+                            onChange={(e) =>
+                              setDiscounts((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, note: e.target.value } : x
+                                )
+                              )
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDiscounts((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                            aria-label={t.order.deleteOrder}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Optional Order Receipts / Bill Screenshots */}
+                <div className="border-t border-border pt-4">
+                  <AttachmentGallery
+                    entityType="purchase_order"
+                    entityId={orderId}
+                    compact
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* TAB 1: SKU items + Unified Single / Matrix Composer */}
+            {activeTab === "items" && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Tag className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                    <h4 className="text-sm font-semibold text-foreground">
+                      {t.order.itemsTitle(detail.items.length)}
+                    </h4>
+                  </div>
+                  <div className="inline-flex h-8 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setAddMode("single")}
+                      className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors ${
+                        addMode === "single"
+                          ? "bg-surface text-foreground shadow-2xs"
+                          : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>{lang === "en" ? "Single SKU" : "Thêm lẻ 1 SKU"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAddMode("matrix")}
+                      className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors ${
+                        addMode === "matrix"
+                          ? "bg-surface text-foreground shadow-2xs"
+                          : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <Grid3X3 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>{lang === "en" ? "Color × Size Matrix" : "Ma trận Màu × Size"}</span>
+                    </button>
+                  </div>
+                </div>
+
             {detail.items.length > 0 && (
-              <div className="mt-3 overflow-x-auto">
+              <div className="overflow-x-auto rounded-lg border border-border">
                 <table className="w-full min-w-[820px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border text-muted">
-                      <th className="py-2 pr-3 font-medium">{t.order.colProduct}</th>
-                      <th className="py-2 pr-3 font-medium">{t.order.colColorSize}</th>
-                      <th className="py-2 pr-3 text-right font-medium">{t.order.colQty}</th>
-                      <th className="py-2 pr-3 text-right font-medium">{t.order.colOrigCny}</th>
-                      <th className="py-2 pr-3 text-right font-medium">{t.order.colDiscCny}</th>
-                      <th className="py-2 pr-3 text-right font-medium">
+                    <tr className="border-b border-border bg-surface-subtle/60 text-muted">
+                      <th className="px-3 py-2 font-medium">{t.order.colProduct}</th>
+                      <th className="px-3 py-2 font-medium">{t.order.colColorSize}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t.order.colQty}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t.order.colOrigCny}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t.order.colDiscCny}</th>
+                      <th className="px-3 py-2 text-right font-medium">
                         {lang === "en" ? "Clothing (₫)" : "Giá áo QĐ (₫)"}
                       </th>
-                      <th className="py-2 pr-3 text-right font-medium">{t.order.colUnitOrig}</th>
-                      <th className="py-2 pr-3 text-right font-medium">{t.order.colUnitNet}</th>
-                      <th className="py-2 pr-2 font-medium">{t.order.colNote}</th>
-                      <th className="py-2 w-16" />
+                      <th className="px-3 py-2 text-right font-medium">{t.order.colUnitOrig}</th>
+                      <th className="px-3 py-2 text-right font-medium">{t.order.colUnitNet}</th>
+                      <th className="px-3 py-2 font-medium">{t.order.colNote}</th>
+                      <th className="w-16 px-2.5 py-2" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -797,11 +860,11 @@ export function OrderDetailPanel({
                       if (isEditing) {
                         return (
                           <tr key={it.id} className="bg-surface-subtle">
-                            <td className="py-1.5 pr-2 font-medium">{it.product_name}</td>
-                            <td className="py-1.5 pr-2 text-subtle">
+                            <td className="px-3 py-2 font-medium">{it.product_name}</td>
+                            <td className="px-3 py-2 text-subtle">
                               {[it.color || "—", it.size].join(" / ")}
                             </td>
-                            <td className="py-1.5 pr-2">
+                            <td className="px-2 py-2">
                               <input
                                 type="number"
                                 min={1}
@@ -810,21 +873,21 @@ export function OrderDetailPanel({
                                 className="w-14 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-right tabular-nums"
                               />
                             </td>
-                            <td className="py-1.5 pr-2">
+                            <td className="px-2 py-2">
                               <input
                                 value={editOrigCny}
                                 onChange={(e) => setEditOrigCny(e.target.value)}
                                 className="w-16 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-right tabular-nums"
                               />
                             </td>
-                            <td className="py-1.5 pr-2">
+                            <td className="px-2 py-2">
                               <input
                                 value={editDiscCny}
                                 onChange={(e) => setEditDiscCny(e.target.value)}
                                 className="w-16 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-right tabular-nums"
                               />
                             </td>
-                            <td colSpan={3} className="py-1.5 pr-2">
+                            <td colSpan={3} className="px-2 py-2">
                               <div className="flex items-center gap-1.5">
                                 <select
                                   value={editItemStatus}
@@ -844,7 +907,7 @@ export function OrderDetailPanel({
                                 />
                               </div>
                             </td>
-                            <td colSpan={2} className="py-1.5 text-right">
+                            <td colSpan={2} className="px-2.5 py-2 text-right">
                               <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
@@ -870,35 +933,35 @@ export function OrderDetailPanel({
                       }
 
                       return (
-                        <tr key={it.id}>
-                          <td className="py-2 pr-3 font-medium text-foreground">
+                        <tr key={it.id} className="transition-colors hover:bg-surface-hover">
+                          <td className="px-3 py-2 font-medium text-foreground">
                             {it.product_name}
                           </td>
-                          <td className="py-2 pr-3 text-subtle">
+                          <td className="px-3 py-2 text-subtle">
                             {[it.color || "—", it.size].join(" / ")}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums">{it.qty}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums">
+                          <td className="px-3 py-2 text-right tabular-nums">{it.qty}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">
                             {formatCnyFromFen(it.unit_price_cny_fen)}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums">
+                          <td className="px-3 py-2 text-right tabular-nums">
                             {formatCnyFromFen(it.unit_discounted_cny_fen)}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-muted">
+                          <td className="px-3 py-2 text-right tabular-nums text-muted">
                             {formatVnd(clothingNetVnd)}
                           </td>
-                          <td className="py-2 pr-3 text-right tabular-nums text-muted">
+                          <td className="px-3 py-2 text-right tabular-nums text-muted">
                             {formatVnd(unitOrig)}
                           </td>
-                          <td className="py-2 pr-3 text-right font-semibold text-accent tabular-nums">
+                          <td className="px-3 py-2 text-right font-semibold text-accent tabular-nums">
                             {formatVnd(unitNet)}
                           </td>
-                          <td className="py-2 pr-2 text-muted">
+                          <td className="px-3 py-2 text-muted">
                             {it.item_status !== "ok"
                               ? `${itemStatusLabel(it.item_status)}${it.quality_note ? `: ${it.quality_note}` : ""}`
                               : it.quality_note || "—"}
                           </td>
-                          <td className="py-2 text-right">
+                          <td className="px-2.5 py-2 text-right">
                             <div className="inline-flex items-center gap-0.5">
                               <button
                                 type="button"
@@ -928,84 +991,146 @@ export function OrderDetailPanel({
               </div>
             )}
 
-            <form
-              onSubmit={handleAddItem}
-              className="mt-4 grid grid-cols-2 gap-2.5 rounded-lg bg-surface-subtle p-3 sm:grid-cols-4 lg:grid-cols-8"
-            >
-              <input
-                className={`${inputClass} col-span-2`}
-                placeholder={t.order.itemNamePlaceholder}
-                value={itemName}
-                onChange={(e) => setItemName(e.target.value)}
-              />
-              <input
-                className={inputClass}
-                placeholder={t.order.colorPlaceholder}
-                value={itemColor}
-                onChange={(e) => setItemColor(e.target.value)}
-              />
-              <input
-                className={inputClass}
-                placeholder={t.order.sizePlaceholder}
-                value={itemSize}
-                onChange={(e) => setItemSize(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                type="number"
-                min={1}
-                placeholder={t.order.colQty}
-                value={itemQty}
-                onChange={(e) => setItemQty(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.order.colOrigCny}
-                value={itemPrice}
-                onChange={(e) => setItemPrice(e.target.value)}
-              />
-              <input
-                className={`${inputClass} tabular-nums`}
-                placeholder={t.order.colDiscCny}
-                value={itemDiscounted}
-                onChange={(e) => setItemDiscounted(e.target.value)}
-              />
-              <Select
-                value={itemStatus}
-                onChange={(e) => setItemStatus(e.target.value)}
-              >
-                <option value="ok">{t.status.itemOk}</option>
-                <option value="defective">{t.status.itemDefective}</option>
-                <option value="missing">{t.status.itemMissing}</option>
-                <option value="cancelled">{t.status.itemCancelled}</option>
-              </Select>
-              <input
-                className={`${inputClass} col-span-2 sm:col-span-3 lg:col-span-6`}
-                placeholder={t.order.qualityNotePlaceholder}
-                value={itemNote}
-                onChange={(e) => setItemNote(e.target.value)}
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                className="btn-accent col-span-2 inline-flex h-9 items-center justify-center gap-1 rounded-md px-3 text-xs font-medium transition disabled:opacity-50 lg:col-span-2"
-              >
-                <Plus className="h-4 w-4" strokeWidth={1.75} />
-                {t.order.addSku}
-              </button>
-            </form>
-          </div>
+            {/* Unified Add SKU Composer: mutually exclusive Single vs Matrix (zero duplication) */}
+            <div className="rounded-xl border border-border bg-surface-subtle/50 p-4">
+              {addMode === "matrix" ? (
+                <BulkSkuMatrix
+                  orderId={orderId}
+                  onAdded={(updated, count) => {
+                    syncForm(updated);
+                    setNotice(null);
+                    toast.success(
+                      lang === "en"
+                        ? `Added ${count} SKU lines and reallocated unit costs.`
+                        : `Đã thêm hàng loạt ${count} dòng SKU và phân bổ lại giá vốn.`
+                    );
+                    onChanged();
+                  }}
+                />
+              ) : (
+                <form onSubmit={handleAddItem} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+                    <div className="col-span-2 flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {t.order.colProduct} *
+                      </span>
+                      <input
+                        className={inputClass}
+                        placeholder={t.order.itemNamePlaceholder}
+                        value={itemName}
+                        onChange={(e) => setItemName(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {t.order.colorPlaceholder}
+                      </span>
+                      <input
+                        className={inputClass}
+                        placeholder={lang === "en" ? "White" : "Trắng"}
+                        value={itemColor}
+                        onChange={(e) => setItemColor(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {t.order.sizePlaceholder}
+                      </span>
+                      <input
+                        className={inputClass}
+                        placeholder="S / M / Freesize"
+                        value={itemSize}
+                        onChange={(e) => setItemSize(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {t.order.colQty}
+                      </span>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        type="number"
+                        min={1}
+                        value={itemQty}
+                        onChange={(e) => setItemQty(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {t.order.colOrigCny}
+                      </span>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        placeholder="0.00"
+                        value={itemPrice}
+                        onChange={(e) => setItemPrice(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {t.order.colDiscCny}
+                      </span>
+                      <input
+                        className={`${inputClass} tabular-nums`}
+                        placeholder={itemPrice || "0.00"}
+                        value={itemDiscounted}
+                        onChange={(e) => setItemDiscounted(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-xs">
+                      <span className="h-4 font-medium text-subtle">
+                        {lang === "en" ? "Status" : "Tình trạng"}
+                      </span>
+                      <Select
+                        value={itemStatus}
+                        onChange={(e) => setItemStatus(e.target.value)}
+                      >
+                        <option value="ok">{t.status.itemOk}</option>
+                        <option value="defective">{t.status.itemDefective}</option>
+                        <option value="missing">{t.status.itemMissing}</option>
+                        <option value="cancelled">{t.status.itemCancelled}</option>
+                      </Select>
+                    </div>
+                  </div>
 
-          {/* Optional Order Receipts / Bill Screenshots */}
-          <div className="border-t border-border pt-4">
-            <AttachmentGallery
-              entityType="purchase_order"
-              entityId={orderId}
-              compact
-            />
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <input
+                      className={`${inputClass} min-w-0 flex-1`}
+                      placeholder={t.order.qualityNotePlaceholder}
+                      value={itemNote}
+                      onChange={(e) => setItemNote(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="btn-accent inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                      <span>{t.order.addSku}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+              </div>
+            )}
           </div>
         </div>
       )}
-    </section>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDeleteOrder}
+        busy={busy}
+        title={lang === "en" ? "Delete shop order?" : "Xoá đơn hàng shop?"}
+        description={
+          lang === "en"
+            ? `Permanently delete "${detail?.order.shop_name || t.order.defaultTitle}" and reverse any imported stock from this order?`
+            : `Xoá vĩnh viễn đơn "${detail?.order.shop_name || t.order.defaultTitle}" và hoàn trả số lượng tồn kho đã nhập từ đơn này?`
+        }
+        confirmLabel={t.order.deleteOrder}
+      />
+    </Modal>
   );
 }

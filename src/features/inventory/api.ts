@@ -57,8 +57,25 @@ export const listInventory = (
     lowStockThreshold: lowStockThreshold ?? null,
   });
 
+export type StockAdjustmentReason =
+  | "STOCKTAKE_ADJUST"
+  | "RETURN_CUSTOMER"
+  | "SAMPLE_LIVE"
+  | "DAMAGED";
+
+export interface AdjustStockInput {
+  variant_id: number;
+  mode: "delta" | "set_exact";
+  value: number;
+  reason: StockAdjustmentReason;
+  note?: string | null;
+}
+
 export const listStockMovements = (variantId?: number | null, limit = 100) =>
   invokeCommand<StockMovementView[]>("list_stock_movements", {
     variantId: variantId ?? null,
     limit,
   });
+
+export const adjustStock = (input: AdjustStockInput) =>
+  invokeCommand<StockMovementView>("adjust_stock", { input });

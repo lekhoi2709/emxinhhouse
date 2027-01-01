@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
   ArrowRight,
   BookOpen,
   ChevronDown,
   ChevronUp,
   RefreshCw,
 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import {
+  DateRangeFilter,
+  DateRangeValue,
+  rangeFromPreset,
+} from "@/components/ui/DateRangeFilter";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { NavSection, WorkspaceId } from "@/components/ui/Sidebar";
+import { StatsStrip } from "@/components/ui/StatsStrip";
 import { BatchSummary, listBatches } from "@/features/batches/api";
 import { CashflowResponse, listCashflow } from "@/features/cashflow/api";
 import { InventoryResponse, listInventory } from "@/features/inventory/api";
@@ -15,6 +22,7 @@ import { listSales, SalesListResponse } from "@/features/sales/api";
 import { extractErrorMessage, formatVnd } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { usePreferences } from "@/lib/preferences";
+import { getCached, setCached } from "@/lib/viewCache";
 
 interface DashboardViewProps {
   onNavigate: (section: NavSection, workspace?: WorkspaceId) => void;
@@ -59,16 +67,27 @@ function shortDay(iso: string): string {
   return `${m[3]}/${m[2]}`;
 }
 
+interface DashboardSnapshot {
+  sales: SalesListResponse;
+  inventory: InventoryResponse;
+  cashflow: CashflowResponse;
+  batches: BatchSummary[];
+}
+
 export function DashboardView({ onNavigate }: DashboardViewProps) {
   const { lang } = useI18n();
   const { prefs } = usePreferences();
+  const cached = getCached<DashboardSnapshot>("dashboard");
 
-  const [sales, setSales] = useState<SalesListResponse | null>(null);
-  const [inventory, setInventory] = useState<InventoryResponse | null>(null);
-  const [cashflow, setCashflow] = useState<CashflowResponse | null>(null);
-  const [batches, setBatches] = useState<BatchSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
+  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
+    rangeFromPreset("all")
+  );
+  const [sales, setSales] = useState<SalesListResponse | null>(cached?.sales ?? null);
+  const [inventory, setInventory] = useState<InventoryResponse | null>(cached?.inventory ?? null);
+  const [cashflow, setCashflow] = useState<CashflowResponse | null>(cached?.cashflow ?? null);
+  const [batches, setBatches] = useState<BatchSummary[]>(cached?.batches ?? []);
+  const [loading, setLoading] = useState(!cached);
+  const [mounted, setMounted] = useState(Boolean(cached));
   const [error, setError] = useState<string | null>(null);
 
   // Interactive chart states
@@ -77,16 +96,27 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
   const [hoveredSlice, setHoveredSlice] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (showSpinner = false) => {
+    const isAll = dateRange.preset === "all";
+    if (showSpinner || (isAll && !getCached<DashboardSnapshot>("dashboard"))) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [s, inv, cf, b] = await Promise.all([
-        listSales("all", 200),
+        listSales("all", 300, dateRange.from, dateRange.to),
         listInventory("", "all", prefs.lowStockThreshold),
-        listCashflow("all", "all"),
+        listCashflow("all", "all", dateRange.from, dateRange.to),
         listBatches(),
       ]);
+      if (isAll) {
+        setCached<DashboardSnapshot>("dashboard", {
+          sales: s,
+          inventory: inv,
+          cashflow: cf,
+          batches: b,
+        });
+      }
       setSales(s);
       setInventory(inv);
       setCashflow(cf);
@@ -96,10 +126,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [prefs.lowStockThreshold]);
+  }, [prefs.lowStockThreshold, dateRange.preset, dateRange.from, dateRange.to]);
 
   useEffect(() => {
-    void loadAll();
+    void loadAll(false);
   }, [loadAll]);
 
   useEffect(() => {
@@ -279,89 +309,78 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           : "—";
 
   return (
-    <div className="space-y-5">
-      {/* Header matching Batches / Inventory / Sales */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            {lang === "en" ? "Overview" : "Tổng quan"}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            {lang === "en"
-              ? "Live margin health, cashflow mix, and stock alerts."
-              : "Biên lợi nhuận, dòng tiền và tồn kho theo thời gian thực."}
-          </p>
-        </div>
+    <div className="space-y-4">
+      <PageHeader
+        title={lang === "en" ? "Overview" : "Tổng quan"}
+        subtitle={
+          lang === "en"
+            ? "Live margin health, cashflow mix, and stock alerts."
+            : "Biên lợi nhuận, dòng tiền và tồn kho theo thời gian thực."
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadAll(true)}
+            disabled={loading}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              strokeWidth={1.75}
+            />
+            <span>{lang === "en" ? "Refresh" : "Làm mới"}</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => void loadAll()}
-          disabled={loading}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-            strokeWidth={1.75}
-          />
-          <span>{lang === "en" ? "Refresh" : "Làm mới"}</span>
-        </button>
-      </header>
+      <DateRangeFilter value={dateRange} onChange={setDateRange} size="sm" />
 
-      {error && (
-        <p className="inline-flex w-full items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
-          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{error}</span>
-        </p>
-      )}
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
-      {/* KPI Strip — exact same card language as Batches & Inventory */}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className={`${cardClass} p-4`}>
-          <dt className="text-xs text-muted">
-            {lang === "en" ? "Revenue" : "Doanh thu"}
-          </dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-            {formatVnd(metrics.rev)}
-          </dd>
-        </div>
-        <div className={`${cardClass} p-4`}>
-          <div className="flex items-center justify-between gap-1">
-            <dt className="text-xs text-muted">
-              {lang === "en" ? "Gross profit" : "Lợi nhuận gộp"}
-            </dt>
-            <span
-              className={`rounded-full border px-2 py-0.5 text-[10.5px] font-medium tabular-nums ${statusPillClasses(mStatus)}`}
-            >
-              {metrics.effectiveMargin != null ? `${metrics.effectiveMargin}%` : statusWord}
-            </span>
-          </div>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-            {formatVnd(metrics.profit)}
-          </dd>
-        </div>
-        <div className={`${cardClass} p-4`}>
-          <dt className="text-xs text-muted">
-            {lang === "en" ? "Net cashflow" : "Dòng tiền ròng"}
-          </dt>
-          <dd
-            className={`mt-1 text-xl font-semibold tabular-nums ${
+      {/* Unified Hairline KPI Strip — no duplicate margin badge (owned by Gauge below) */}
+      <StatsStrip
+        columns={4}
+        items={[
+          {
+            label: lang === "en" ? "Revenue" : "Doanh thu",
+            value: formatVnd(metrics.rev),
+            sub:
+              lang === "en"
+                ? `${sales?.summary.order_count ?? 0} completed orders`
+                : `${sales?.summary.order_count ?? 0} đơn hoàn tất`,
+          },
+          {
+            label: lang === "en" ? "Gross profit" : "Lợi nhuận gộp",
+            value: formatVnd(metrics.profit),
+            valueClassName: "text-emerald-700 dark:text-emerald-400",
+            sub:
+              lang === "en"
+                ? `COGS ${formatVnd(sales?.summary.total_cost_vnd ?? 0)}`
+                : `Giá vốn ${formatVnd(sales?.summary.total_cost_vnd ?? 0)}`,
+          },
+          {
+            label: lang === "en" ? "Net cashflow" : "Dòng tiền ròng",
+            value: formatVnd(cashflow?.summary.net_cashflow_vnd ?? 0),
+            valueClassName:
               (cashflow?.summary.net_cashflow_vnd ?? 0) >= 0
                 ? "text-foreground"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
-          >
-            {formatVnd(cashflow?.summary.net_cashflow_vnd ?? 0)}
-          </dd>
-        </div>
-        <div className={`${cardClass} p-4`}>
-          <dt className="text-xs text-muted">
-            {lang === "en" ? "Inventory value" : "Vốn tồn kho"}
-          </dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-accent">
-            {formatVnd(inventory?.summary.total_value_vnd ?? 0)}
-          </dd>
-        </div>
-      </dl>
+                : "text-rose-600 dark:text-rose-400",
+            sub:
+              lang === "en"
+                ? `In ${shortMoney(cashflow?.summary.total_income_vnd ?? 0)} · Out ${shortMoney(cashflow?.summary.total_expense_vnd ?? 0)}`
+                : `Thu ${shortMoney(cashflow?.summary.total_income_vnd ?? 0)} · Chi ${shortMoney(cashflow?.summary.total_expense_vnd ?? 0)}`,
+          },
+          {
+            label: lang === "en" ? "Inventory value" : "Vốn tồn kho",
+            value: formatVnd(inventory?.summary.total_value_vnd ?? 0),
+            valueClassName: "text-accent",
+            sub:
+              lang === "en"
+                ? `${inventory?.summary.total_units ?? 0} units in stock`
+                : `${inventory?.summary.total_units ?? 0} sản phẩm trong kho`,
+          },
+        ]}
+      />
 
       {/* 2x2 Interactive Visual Charts Grid */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -448,6 +467,19 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
             <p className="-mt-1 text-2xl font-semibold tracking-tight tabular-nums text-foreground">
               {metrics.effectiveMargin != null ? `${metrics.effectiveMargin}%` : "—"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted">
+              {metrics.actualMarginPct != null
+                ? lang === "en"
+                  ? `Realized across ${sales?.summary.order_count ?? 0} order(s)`
+                  : `Thực tế từ ${sales?.summary.order_count ?? 0} đơn đã bán`
+                : metrics.effectiveMargin != null
+                  ? lang === "en"
+                    ? "Estimated from priced SKUs"
+                    : "Ước tính từ các SKU đã đặt giá"
+                  : lang === "en"
+                    ? "Set sale prices to track margin"
+                    : "Đặt giá bán để theo dõi biên lãi"}
             </p>
             <div className="mt-2 flex items-center gap-3 text-[11px] text-muted tabular-nums">
               <span className="inline-flex items-center gap-1">
@@ -756,11 +788,14 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             </div>
           </div>
 
-          {/* 3 Clickable Action Tiles */}
+          {/* 3 Clickable Action Tiles — deep-link directly into pre-filtered Inventory */}
           <div className="grid grid-cols-3 gap-2.5">
             <button
               type="button"
-              onClick={() => onNavigate("calculator", "catalog")}
+              onClick={() => {
+                setCached("inventory:initial_price_filter", "thin_margin");
+                onNavigate("inventory", "warehouse");
+              }}
               className="group rounded-lg border border-border bg-surface-subtle p-3 text-left transition hover:border-rose-300 dark:hover:border-rose-800"
             >
               <p className="text-[11px] text-muted">
@@ -782,7 +817,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
             <button
               type="button"
-              onClick={() => onNavigate("calculator", "catalog")}
+              onClick={() => {
+                setCached("inventory:initial_price_filter", "unpriced");
+                onNavigate("inventory", "warehouse");
+              }}
               className="group rounded-lg border border-border bg-surface-subtle p-3 text-left transition hover:border-amber-300 dark:hover:border-amber-800"
             >
               <p className="text-[11px] text-muted">
