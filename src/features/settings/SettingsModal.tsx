@@ -24,6 +24,7 @@ import {
 import { Lang, useI18n } from "@/lib/i18n";
 import {
   AccentTheme,
+  CalendarEventStyle,
   CustomPaletteOverrides,
   DensityMode,
   SurfaceThemePreset,
@@ -878,6 +879,119 @@ export function SettingsModal({
                             {active && (
                               <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
                             )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Calendar Grid Event Style: Compact / Stacked / Details */}
+                <div className="pt-5">
+                  <p className="text-[13px] font-medium text-foreground">
+                    {lang === "en"
+                      ? "Calendar event style"
+                      : "Kiểu hiển thị sự kiện trên lịch"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {lang === "en"
+                      ? "Choose how events appear inside each month cell."
+                      : "Chọn cách hiển thị sự kiện trong các ô ngày của lưới lịch tháng."}
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    {(
+                      [
+                        {
+                          id: "compact",
+                          label: lang === "en" ? "Compact" : "Gọn (Compact)",
+                          desc:
+                            lang === "en"
+                              ? "Clean color dots under each date"
+                              : "Chỉ hiện chấm màu dưới mỗi ngày",
+                        },
+                        {
+                          id: "stacked",
+                          label: lang === "en" ? "Stacked" : "Xếp chồng (Stacked)",
+                          desc:
+                            lang === "en"
+                              ? "Stacked color bars with titles"
+                              : "Dải màu xếp chồng hiện tên sự kiện",
+                        },
+                        {
+                          id: "details",
+                          label: lang === "en" ? "Details" : "Chi tiết (Details)",
+                          desc:
+                            lang === "en"
+                              ? "2-line cards with time & channel"
+                              : "Thẻ 2 dòng hiện giờ & kênh/ghi chú",
+                        },
+                      ] as {
+                        id: CalendarEventStyle;
+                        label: string;
+                        desc: string;
+                      }[]
+                    ).map((opt) => {
+                      const active = prefs.calendarEventStyle === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            updatePrefs({ calendarEventStyle: opt.id })
+                          }
+                          className={`rounded-lg border p-2.5 text-left transition-colors ${
+                            active
+                              ? "border-accent-soft bg-accent-soft"
+                              : "border-border bg-surface hover:bg-surface-hover"
+                          }`}
+                        >
+                          {/* Miniature visual preview matching Apple Calendar Compact / Stacked / Details */}
+                          <div className="mb-2 h-14 overflow-hidden rounded-md border border-border bg-surface p-1.5">
+                            {opt.id === "compact" && (
+                              <div className="flex h-full flex-col items-center justify-center gap-1.5">
+                                <div className="h-2.5 w-2.5 rounded-full bg-foreground/70" />
+                                <div className="flex items-center gap-1">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                                </div>
+                              </div>
+                            )}
+                            {opt.id === "stacked" && (
+                              <div className="space-y-1">
+                                <div className="h-1.5 w-2.5 rounded-full bg-foreground/45" />
+                                <div className="flex h-2.5 items-center rounded-sm border-l-2 border-accent bg-accent/20 px-1">
+                                  <span className="h-1 w-11 rounded-full bg-foreground/45" />
+                                </div>
+                                <div className="flex h-2.5 items-center rounded-sm border-l-2 border-amber-500 bg-amber-500/20 px-1">
+                                  <span className="h-1 w-9 rounded-full bg-foreground/35" />
+                                </div>
+                              </div>
+                            )}
+                            {opt.id === "details" && (
+                              <div className="space-y-1">
+                                <div className="h-1.5 w-2.5 rounded-full bg-foreground/45" />
+                                <div className="rounded-sm border-l-2 border-accent bg-accent/15 px-1 py-0.5">
+                                  <div className="h-1 w-12 rounded-full bg-foreground/50" />
+                                  <div className="mt-0.5 h-1 w-8 rounded-full bg-muted/45" />
+                                </div>
+                                <div className="rounded-sm border-l-2 border-emerald-600 bg-emerald-500/15 px-1 py-0.5">
+                                  <div className="h-1 w-10 rounded-full bg-foreground/45" />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                          <span className="flex items-center justify-between text-xs font-medium text-foreground">
+                            <span className="truncate">{opt.label}</span>
+                            {active && (
+                              <Check
+                                className="h-3.5 w-3.5 shrink-0 text-accent"
+                                strokeWidth={2}
+                              />
+                            )}
+                          </span>
+                          <span className="mt-0.5 block text-[10.5px] leading-snug text-muted">
+                            {opt.desc}
                           </span>
                         </button>
                       );

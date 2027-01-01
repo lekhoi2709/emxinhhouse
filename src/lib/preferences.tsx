@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 
 export type DensityMode = "comfortable" | "compact";
+export type CalendarEventStyle = "compact" | "stacked" | "details";
 export type AccentTheme = "rose" | "wine" | "sage" | "slate";
 export type SurfaceThemePreset =
   | "default"
@@ -21,6 +22,7 @@ export interface CustomPaletteOverrides {
 
 export interface UserPreferences {
   density: DensityMode;
+  calendarEventStyle: CalendarEventStyle;
   accent: AccentTheme;
   surfacePreset: SurfaceThemePreset;
   customLight: CustomPaletteOverrides;
@@ -38,6 +40,7 @@ const STORAGE_KEY = "emxinhhouse-prefs-v1";
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   density: "comfortable",
+  calendarEventStyle: "stacked",
   accent: "rose",
   surfacePreset: "default",
   customLight: {},
@@ -139,6 +142,12 @@ function loadPreferences(): UserPreferences {
     return {
       ...DEFAULT_PREFERENCES,
       ...parsed,
+      calendarEventStyle:
+        parsed.calendarEventStyle === "compact" ||
+        parsed.calendarEventStyle === "stacked" ||
+        parsed.calendarEventStyle === "details"
+          ? parsed.calendarEventStyle
+          : "stacked",
       surfacePreset: parsed.surfacePreset ?? "default",
       customLight:
         parsed.customLight && typeof parsed.customLight === "object"

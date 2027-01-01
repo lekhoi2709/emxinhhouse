@@ -36,7 +36,7 @@ import { Promotion, listPromotions } from "@/features/promotions/api";
 import { cn } from "@/lib/cn";
 import { extractErrorMessage, formatVnd } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { usePreferences } from "@/lib/preferences";
+import { CalendarEventStyle, usePreferences } from "@/lib/preferences";
 import {
   CalendarEvent,
   CalendarEventCategory,
@@ -88,7 +88,6 @@ interface CalendarViewProps {
 
 const SYNC_PREF_KEY = "emxinhhouse-calendar-show-synced";
 const HOLIDAY_PREF_KEY = "emxinhhouse-calendar-show-holidays";
-const MAX_VISIBLE_LANES = 3;
 
 const CATEGORY_META: Record<
   CalendarEventCategory,
@@ -278,7 +277,8 @@ function buildMonthWeeks(
  */
 function layoutWeekSegments(
   weekCells: { iso: string }[],
-  items: CalendarDisplayItem[]
+  items: CalendarDisplayItem[],
+  maxVisibleLanes: number
 ): {
   visibleSegments: WeekBarSegment[];
   overflowByCol: number[];
@@ -339,10 +339,10 @@ function layoutWeekSegments(
     placed.push({ ...seg, lane: chosenLane });
   }
 
-  const visibleSegments = placed.filter((s) => s.lane < MAX_VISIBLE_LANES);
+  const visibleSegments = placed.filter((s) => s.lane < maxVisibleLanes);
   const overflowByCol = [0, 0, 0, 0, 0, 0, 0];
   for (const s of placed) {
-    if (s.lane >= MAX_VISIBLE_LANES) {
+    if (s.lane >= maxVisibleLanes) {
       for (let c = s.startCol; c <= s.endCol; c++) {
         overflowByCol[c] += 1;
       }
@@ -434,8 +434,10 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export function CalendarView({ onNavigate }: CalendarViewProps) {
   const { lang } = useI18n();
-  const { prefs } = usePreferences();
+  const { prefs, updatePrefs } = usePreferences();
   const isCompact = prefs.density === "compact";
+  const eventStyle = prefs.calendarEventStyle;
+  const maxVisibleLanes = 3;
   const toast = useToast();
 
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
@@ -860,8 +862,11 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
   );
 
   const monthWeekLayouts = useMemo(
-    () => monthWeeks.map((wk) => layoutWeekSegments(wk, filteredItems)),
-    [monthWeeks, filteredItems]
+    () =>
+      monthWeeks.map((wk) =>
+        layoutWeekSegments(wk, filteredItems, maxVisibleLanes)
+      ),
+    [monthWeeks, filteredItems, maxVisibleLanes]
   );
 
   const weekDays = useMemo(() => {
@@ -1234,8 +1239,40 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
             </button>
 
             {layersMenuOpen && (
-              <div className="absolute right-0 top-full z-40 mt-1.5 w-64 overflow-hidden rounded-xl border border-border-strong/90 bg-surface p-2 shadow-xl">
-                <div className="px-2 py-1 text-[11px] font-medium text-muted">
+              <div className="absolute right-0 top-full z-40 mt-1.5 w-68 overflow-hidden rounded-xl border border-border-strong/90 bg-surface p-2.5 shadow-xl">
+                {/* Quick Event Card Display Style (synced with Settings -> Appearance) */}
+                <div className="mb-2 border-b border-border/80 pb-2.5">
+                  <div className="mb-1.5 px-1 text-[11px] font-medium text-muted">
+                    {lang === "en" ? "Event display style" : "Kiểu hiển thị sự kiện"}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg border border-border/85 bg-surface-subtle/75 p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: "compact", label: lang === "en" ? "Compact" : "Gọn" },
+                        { id: "stacked", label: lang === "en" ? "Stacked" : "Xếp chồng" },
+                        { id: "details", label: lang === "en" ? "Details" : "Chi tiết" },
+                      ] as { id: CalendarEventStyle; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updatePrefs({ calendarEventStyle: opt.id })
+                        }
+                        className={cn(
+                          "rounded-md px-2 py-1 text-center font-medium transition-all",
+                          eventStyle === opt.id
+                            ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/80"
+                            : "text-muted hover:text-foreground"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="px-1 py-1 text-[11px] font-medium text-muted">
                   {lang === "en" ? "Auto-synced layers" : "Lớp dữ liệu tự động"}
                 </div>
                 <button
@@ -1594,41 +1631,61 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                   ))}
                 </div>
 
-                {/* Spanning Week Rows (adapts smoothly to Comfortable / Compact density) */}
+                {/* Spanning Week Rows (Apple Calendar Compact / Stacked / Details + Density) */}
                 <div className="divide-y divide-border/75">
                   {monthWeeks.map((weekCells, wIdx) => {
                     const { visibleSegments, overflowByCol } =
                       monthWeekLayouts[wIdx];
                     const hasOverflow = overflowByCol.some((n) => n > 0);
+                    const rowMinHeightCls =
+                      eventStyle === "details"
+                        ? isCompact
+                          ? "min-h-[146px]"
+                          : "min-h-[168px]"
+                        : eventStyle === "compact"
+                          ? isCompact
+                            ? "min-h-[66px]"
+                            : "min-h-[80px]"
+                          : isCompact
+                            ? "min-h-[106px]"
+                            : "min-h-[124px]";
 
                     return (
                       <div
                         key={weekCells[0].iso}
-                        className={cn(
-                          "relative",
-                          isCompact ? "min-h-[104px]" : "min-h-[124px]"
-                        )}
+                        className={cn("relative", rowMinHeightCls)}
                       >
                         {/* Layer 1: 7-column Day Cell Background & Date Numbers */}
                         <div
                           className={cn(
                             "grid grid-cols-7 divide-x divide-border/70",
-                            isCompact ? "min-h-[104px]" : "min-h-[124px]"
+                            rowMinHeightCls
                           )}
                         >
                           {weekCells.map((cell) => {
                             const isToday = cell.iso === todayIso;
                             const isSelected = cell.iso === selectedDate;
+                            const cellDots =
+                              eventStyle === "compact"
+                                ? filteredItems.filter((it) =>
+                                    occursOnDate(it, cell.iso)
+                                  )
+                                : [];
                             return (
                               <div
                                 key={cell.iso}
                                 onClick={() => setSelectedDate(cell.iso)}
                                 onDoubleClick={() => openCreateModal(cell.iso)}
+                                title={
+                                  eventStyle === "compact" && cellDots.length > 0
+                                    ? cellDots.map((x) => x.title).join("\n")
+                                    : undefined
+                                }
                                 className={cn(
                                   "group relative flex cursor-pointer flex-col transition-colors",
                                   isCompact
                                     ? "px-1.5 pt-2 pb-1.5"
-                                    : "px-2 pt-2.5 pb-1.5",
+                                    : "px-2 pt-2.5 pb-2",
                                   !cell.inMonth && "bg-surface-subtle/35",
                                   cell.inMonth &&
                                     "bg-surface hover:bg-surface-hover/40",
@@ -1636,13 +1693,20 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                                     "bg-surface-subtle/65 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-accent"
                                 )}
                               >
-                                <div className="flex items-center justify-between">
+                                <div
+                                  className={cn(
+                                    "flex items-center",
+                                    eventStyle === "compact"
+                                      ? "justify-center"
+                                      : "justify-between"
+                                  )}
+                                >
                                   <span
                                     className={cn(
                                       "inline-flex items-center justify-center rounded-full px-1 tabular-nums",
                                       isCompact
                                         ? "h-5 min-w-5 text-[11px]"
-                                        : "h-5.5 min-w-5.5 text-[11.5px]",
+                                        : "h-6 min-w-6 text-xs",
                                       isToday
                                         ? "bg-foreground font-semibold text-surface"
                                         : isSelected
@@ -1667,17 +1731,43 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                                         ? `Add event on ${formatShortDate(cell.iso)}`
                                         : `Thêm sự kiện ngày ${formatShortDate(cell.iso)}`
                                     }
-                                    className="inline-flex h-5 w-5 items-center justify-center rounded-md text-muted opacity-0 transition-opacity hover:bg-surface hover:text-accent group-hover:opacity-100"
+                                    className={cn(
+                                      "inline-flex h-5 w-5 items-center justify-center rounded-md text-muted opacity-0 transition-opacity hover:bg-surface hover:text-accent group-hover:opacity-100",
+                                      eventStyle === "compact" &&
+                                        "absolute right-1.5 top-1.5"
+                                    )}
                                   >
                                     <Plus className="h-3 w-3" strokeWidth={2} />
                                   </button>
                                 </div>
+
+                                {/* Apple Calendar Compact Mode: centered colored event dots */}
+                                {eventStyle === "compact" && cellDots.length > 0 && (
+                                  <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
+                                    {cellDots.slice(0, 5).map((dotItem) => (
+                                      <span
+                                        key={`${cell.iso}-${dotItem.key}`}
+                                        style={{ backgroundColor: dotItem.color }}
+                                        className={cn(
+                                          "h-[7px] w-[7px] rounded-full",
+                                          dotItem.isDone && "opacity-35"
+                                        )}
+                                      />
+                                    ))}
+                                    {cellDots.length > 5 && (
+                                      <span className="text-[9.5px] font-medium tabular-nums text-muted">
+                                        +{cellDots.length - 5}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
                         </div>
 
-                        {/* Layer 2: Solid Opaque Multi-Day Ribbons & Single-Day Pills (bridges cleanly over column dividers) */}
+                        {/* Layer 2: Solid Opaque Stacked Bars / Detailed Cards (hidden in Compact dot mode) */}
+                        {eventStyle !== "compact" && (
                         <div
                           className={cn(
                             "pointer-events-none absolute inset-x-0 z-10 px-1",
@@ -1687,7 +1777,13 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                           <div
                             className={cn(
                               "grid grid-cols-7 gap-x-1",
-                              isCompact ? "gap-y-[2px]" : "gap-y-[3px]"
+                              eventStyle === "details"
+                                ? isCompact
+                                  ? "gap-y-[3px]"
+                                  : "gap-y-[4px]"
+                                : isCompact
+                                  ? "gap-y-[2px]"
+                                  : "gap-y-[3px]"
                             )}
                           >
                             {visibleSegments.map((seg) => {
@@ -1699,11 +1795,23 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                                 continuesLeft,
                                 continuesRight,
                               } = seg;
-                              const isMultiDay =
-                                span > 1 || continuesLeft || continuesRight;
                               const toneCls = item.isDone
                                 ? "bg-surface-subtle text-muted line-through"
                                 : getOpaqueToneClass(item.color, item.category);
+
+                              const detailSubtext =
+                                eventStyle === "details"
+                                  ? [
+                                      !item.allDay && item.startTime
+                                        ? `${item.startTime}${item.endTime ? `–${item.endTime}` : ""}`
+                                        : item.badgeText ??
+                                          (lang === "en" ? "All day" : "Cả ngày"),
+                                      item.location ||
+                                        (span > 1 ? item.note : null),
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")
+                                  : "";
 
                               return (
                                 <button
@@ -1720,10 +1828,18 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                                   }}
                                   title={item.title}
                                   className={cn(
-                                    "pointer-events-auto relative flex items-center gap-1 overflow-hidden px-1.5 text-left leading-none transition-[filter] hover:brightness-95 dark:hover:brightness-110",
-                                    isCompact
-                                      ? "h-[18px] text-[10.5px]"
-                                      : "h-[20px] text-[11px]",
+                                    "pointer-events-auto relative overflow-hidden text-left transition-[filter] hover:brightness-95 dark:hover:brightness-110",
+                                    eventStyle === "details"
+                                      ? cn(
+                                          "flex flex-col justify-center px-2 py-0.5 leading-tight",
+                                          isCompact ? "h-[30px]" : "h-[34px]"
+                                        )
+                                      : cn(
+                                          "flex items-center px-2 leading-none",
+                                          isCompact
+                                            ? "h-[18px] text-[10.5px]"
+                                            : "h-[20px] text-[11px]"
+                                        ),
                                     toneCls,
                                     continuesLeft
                                       ? "-ml-1 rounded-l-none pl-2"
@@ -1733,43 +1849,40 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                                       : "rounded-r-[5px]"
                                   )}
                                 >
-                                  {isMultiDay ? (
-                                    !continuesLeft && (
-                                      <span
-                                        style={{ backgroundColor: item.color }}
-                                        className="absolute inset-y-0 left-0 w-[3px]"
-                                      />
-                                    )
-                                  ) : (
+                                  {!continuesLeft && (
                                     <span
                                       style={{ backgroundColor: item.color }}
-                                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                                      className="absolute inset-y-0 left-0 w-[3px]"
                                     />
                                   )}
 
-                                  {!item.allDay &&
-                                    item.startTime &&
-                                    !continuesLeft && (
+                                  {eventStyle === "details" ? (
+                                    <>
                                       <span
                                         className={cn(
-                                          "shrink-0 text-[9.5px] font-medium tabular-nums opacity-75",
-                                          isMultiDay && "pl-1"
+                                          "truncate text-[11px] font-medium",
+                                          !continuesLeft && "pl-0.5"
                                         )}
                                       >
-                                        {item.startTime}
+                                        {item.title}
                                       </span>
-                                    )}
-                                  <span
-                                    className={cn(
-                                      "truncate font-medium",
-                                      isMultiDay &&
-                                        !continuesLeft &&
-                                        (item.allDay || !item.startTime) &&
-                                        "pl-1"
-                                    )}
-                                  >
-                                    {item.title}
-                                  </span>
+                                      {detailSubtext && !continuesLeft && (
+                                        <span className="truncate pl-0.5 text-[9.5px] opacity-75">
+                                          {detailSubtext}
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    /* Apple Calendar Stacked: clean colored bar with title only (no timestamp clutter) */
+                                    <span
+                                      className={cn(
+                                        "truncate font-medium",
+                                        !continuesLeft && "pl-0.5"
+                                      )}
+                                    >
+                                      {item.title}
+                                    </span>
+                                  )}
                                 </button>
                               );
                             })}
@@ -1797,6 +1910,7 @@ export function CalendarView({ onNavigate }: CalendarViewProps) {
                             </div>
                           )}
                         </div>
+                        )}
                       </div>
                     );
                   })}
