@@ -32,6 +32,7 @@ import {
   useTableSort,
 } from "@/components/ui/TableControls";
 import { EmptyState, TableSkeleton } from "@/components/ui/TableSkeleton";
+import { StatusDot, StatusDotTone } from "@/components/ui/StatusDot";
 import { useToast } from "@/components/ui/Toast";
 import { TableColumnSpec, useTableLayout } from "@/lib/tableLayout";
 import { OrderDetailPanel } from "@/features/purchase-orders/OrderDetailPanel";
@@ -46,7 +47,6 @@ import { useI18n } from "@/lib/i18n";
 import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
 import { getCached, setCached } from "@/lib/viewCache";
 import {
-  ORDER_STATUS_CLASS,
   extractErrorMessage,
   fenToInput,
   formatBpsPercent,
@@ -112,10 +112,24 @@ export function BatchesView() {
     [t, lang]
   );
 
+  const batchOrdersColumnSpecs = useMemo<TableColumnSpec[]>(
+    () => [
+      { key: "shop", label: t.batches.colShopOrder, defaultWidth: 250, minWidth: 150, locked: true },
+      { key: "status", label: t.batches.colStatus, defaultWidth: 120, minWidth: 96 },
+      { key: "tracking", label: t.batches.colTracking, defaultWidth: 160, minWidth: 110 },
+      { key: "weight", label: t.batches.colWeight, defaultWidth: 135, minWidth: 96, align: "right" },
+      { key: "paid", label: t.batches.colPaid, defaultWidth: 145, minWidth: 110, align: "right" },
+      { key: "transit", label: t.batches.colTransit, defaultWidth: 135, minWidth: 105, align: "right" },
+    ],
+    [t]
+  );
+
   const listLayout = useTableLayout("batches_list", listColumnSpecs);
   const overviewLayout = useTableLayout("batches_overview", overviewColumnSpecs);
+  const batchOrdersLayout = useTableLayout("batch_orders", batchOrdersColumnSpecs);
   const toast = useToast();
   const { sort: listSort, toggleSort: toggleListSort } = useTableSort();
+  const { sort: orderSort, toggleSort: toggleOrderSort } = useTableSort();
   const cachedBatches = getCached<{ batches: BatchSummary[]; overviewRows: BatchOverviewRow[] }>("batches");
   const [batches, setBatches] = useState<BatchSummary[]>(cachedBatches?.batches ?? []);
   const [overviewRows, setOverviewRows] = useState<BatchOverviewRow[]>(cachedBatches?.overviewRows ?? []);
@@ -170,6 +184,19 @@ export function BatchesView() {
 
   const platformLabel = (p: string) =>
     p === "taobao" ? "Taobao" : p === "1688" ? "1688" : t.status.platformOther;
+
+  const orderStatusTone = (s: string): StatusDotTone => {
+    switch (s) {
+      case "ordered":
+        return "warning";
+      case "in_transit":
+        return "info";
+      case "received":
+        return "success";
+      default:
+        return "neutral";
+    }
+  };
 
   const orderStatusLabel = (s: string) => {
     switch (s) {
@@ -495,7 +522,7 @@ export function BatchesView() {
   }
 
   const inputClass =
-    "h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
+    "h-9 w-full rounded-lg border border-border-strong/90 bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const filteredBatches = useMemo(() => {
     const base =
@@ -542,6 +569,25 @@ export function BatchesView() {
         tc.sub_batch ? `${tc.sub_batch} · ${tc.tracking_code}` : tc.tracking_code,
       ])
     );
+    const sortedOrders = !orderSort
+      ? orders
+      : [...orders].sort((a, b) => {
+          const mul = orderSort.dir === "asc" ? 1 : -1;
+          switch (orderSort.key) {
+            case "shop":
+              return (a.shop_name || "").localeCompare(b.shop_name || "") * mul;
+            case "status":
+              return a.status.localeCompare(b.status) * mul;
+            case "weight":
+              return ((a.weight_g ?? 0) - (b.weight_g ?? 0)) * mul;
+            case "paid":
+              return (a.paid_vnd - b.paid_vnd) * mul;
+            case "transit":
+              return (a.transit_shipping_vnd - b.transit_shipping_vnd) * mul;
+            default:
+              return 0;
+          }
+        });
 
     return (
       <div className="space-y-4">
@@ -646,18 +692,18 @@ export function BatchesView() {
                 <input className={inputClass} value={bDesc} onChange={(e) => setBDesc(e.target.value)} />
               </div>
             </div>
-            <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+            <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
               <button
                 type="button"
                 onClick={() => setEditingBatch(false)}
-                className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
               >
                 {t.batches.cancel}
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+                className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
               >
                 {t.batches.saveBatch}
               </button>
@@ -678,7 +724,7 @@ export function BatchesView() {
           />
         </Modal>
 
-        <div className="rounded-xl border border-border bg-surface p-4">
+        <div className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5">
           <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-xs text-muted">{t.batches.dateOrderReceive}</dt>
@@ -734,11 +780,11 @@ export function BatchesView() {
         {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
         {/* Tracking codes & sub-batches + 1688 calculator */}
-        <section className="rounded-xl border border-border bg-surface p-5">
+        <section className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Truck className="h-4 w-4 text-accent" strokeWidth={1.75} />
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="font-display text-[16px] font-medium text-foreground">
                 {t.batches.trackingTitle(batchDetail.tracking_codes.length)}
               </h3>
             </div>
@@ -829,18 +875,18 @@ export function BatchesView() {
                 </div>
               </div>
 
-              <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+              <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
                 <button
                   type="button"
                   onClick={resetTrackingForm}
-                  className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                  className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
                 >
                   {t.batches.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+                  className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
                 >
                   {t.batches.saveTracking}
                 </button>
@@ -932,22 +978,23 @@ export function BatchesView() {
         </section>
 
         {/* Shop orders — flush single-border card (no nested table frame) */}
-        <section className="overflow-hidden rounded-xl border border-border bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <section className="atelier-sheet overflow-hidden rounded-2xl border border-border/90 bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 px-5 py-3.5">
             <div className="flex items-center gap-2">
               <Store className="h-4 w-4 text-accent" strokeWidth={1.75} />
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="font-display text-[16px] font-medium text-foreground">
                 {t.batches.ordersTitle(orders.length)}
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <TableLayoutPicker layout={batchOrdersLayout} />
               <button
                 type="button"
                 onClick={() => {
                   setShowAddOrder(false);
                   setShowBulkOrders((v) => !v);
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {lang === "en" ? "Bulk add orders" : "Nhập nhiều đơn"}
@@ -958,7 +1005,7 @@ export function BatchesView() {
                   setShowBulkOrders(false);
                   setShowAddOrder((v) => !v);
                 }}
-                className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
+                className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {t.batches.addOrder}
@@ -1045,18 +1092,18 @@ export function BatchesView() {
                   <input className={`${inputClass} tabular-nums`} placeholder="0" value={oWeightG} onChange={(e) => setOWeightG(e.target.value)} />
                 </div>
               </div>
-              <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+              <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
                 <button
                   type="button"
                   onClick={() => setShowAddOrder(false)}
-                  className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                  className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
                 >
                   {t.batches.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+                  className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
                 >
                   {t.batches.createOrder}
                 </button>
@@ -1069,74 +1116,104 @@ export function BatchesView() {
               {t.batches.noOrders}
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-surface-subtle/60 text-xs text-muted">
-                    <th className="px-4 py-2.5 font-medium">{t.batches.colShopOrder}</th>
-                    <th className="px-4 py-2.5 font-medium">{t.batches.colStatus}</th>
-                    <th className="px-4 py-2.5 font-medium">{t.batches.colTracking}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t.batches.colWeight}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t.batches.colPaid}</th>
-                    <th className="px-4 py-2.5 text-right font-medium">{t.batches.colTransit}</th>
-                    <th className="w-16 px-3 py-2.5" />
+            <div className="max-h-[calc(100vh-340px)] overflow-auto">
+              <table
+                style={{ width: `${batchOrdersLayout.totalWidth + 68}px`, minWidth: "100%" }}
+                className="atelier-table table-fixed"
+              >
+                <TableColGroup layout={batchOrdersLayout} trailingActionWidth={68} />
+                <thead className="sticky top-0 z-10 bg-surface">
+                  <tr>
+                    {batchOrdersLayout.visibleColumns.map((col) => (
+                      <ResizableTh
+                        key={col.key}
+                        column={col}
+                        layout={batchOrdersLayout}
+                        draggingKey={dragCol}
+                        onDragKeyChange={setDragCol}
+                        sortable={col.key !== "tracking"}
+                        sort={orderSort}
+                        onSort={toggleOrderSort}
+                      />
+                    ))}
+                    <th />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
-                  {orders.map((o) => {
+                <tbody>
+                  {sortedOrders.map((o) => {
                     const active = selectedOrderId === o.id;
                     return (
                       <tr
                         key={o.id}
                         onClick={() => setSelectedOrderId(o.id)}
-                        className={`group/row cursor-pointer transition-colors ${
-                          active
-                            ? "bg-accent-soft"
-                            : "hover:bg-surface-hover"
+                        className={`group/row cursor-pointer ${
+                          active ? "bg-accent-soft" : ""
                         } ${o.status === "cancelled" ? "opacity-60" : ""}`}
                       >
-                        <td className="px-3.5 py-2.5">
-                          <p className="font-medium text-foreground">
-                            {o.shop_name || t.batches.unnamedShop}
-                          </p>
-                          {o.shop_order_code && (
-                            <p className="font-mono text-xs text-muted">
-                              {o.shop_order_code}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-3.5 py-2.5">
-                          <span
-                            className={`inline-block rounded-md border px-2 py-0.5 text-xs font-medium ${ORDER_STATUS_CLASS[o.status] ?? ""}`}
-                          >
-                            {orderStatusLabel(o.status)}
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-2.5 font-mono text-xs text-subtle">
-                          {o.tracking_code_id
-                            ? trackingMap.get(o.tracking_code_id) ?? "—"
-                            : "—"}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right text-xs tabular-nums text-subtle">
-                          {formatKgFromGrams(o.weight_g)}
-                          {o.weight_share_bps != null
-                            ? ` (${formatBpsPercent(o.weight_share_bps)})`
-                            : ""}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right font-medium tabular-nums">
-                          {formatVnd(o.paid_vnd)}
-                        </td>
-                        <td className="px-3.5 py-2.5 text-right tabular-nums text-subtle">
-                          {formatVnd(o.transit_shipping_vnd)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
+                        {batchOrdersLayout.visibleColumns.map((col) => {
+                          switch (col.key) {
+                            case "shop":
+                              return (
+                                <td key={col.key} className="overflow-hidden">
+                                  <p className="truncate font-medium text-foreground">
+                                    {o.shop_name || t.batches.unnamedShop}
+                                  </p>
+                                  {o.shop_order_code && (
+                                    <p className="truncate font-mono text-[11.5px] text-muted">
+                                      {o.shop_order_code}
+                                    </p>
+                                  )}
+                                </td>
+                              );
+                            case "status":
+                              return (
+                                <td key={col.key} className="whitespace-nowrap">
+                                  <StatusDot tone={orderStatusTone(o.status)}>
+                                    {orderStatusLabel(o.status)}
+                                  </StatusDot>
+                                </td>
+                              );
+                            case "tracking":
+                              return (
+                                <td key={col.key} className="truncate font-mono text-xs text-subtle">
+                                  {o.tracking_code_id
+                                    ? trackingMap.get(o.tracking_code_id) ?? "—"
+                                    : "—"}
+                                </td>
+                              );
+                            case "weight":
+                              return (
+                                <td key={col.key} className="truncate text-right text-xs tabular-nums text-subtle">
+                                  {formatKgFromGrams(o.weight_g)}
+                                  {o.weight_share_bps != null
+                                    ? ` (${formatBpsPercent(o.weight_share_bps)})`
+                                    : ""}
+                                </td>
+                              );
+                            case "paid":
+                              return (
+                                <td key={col.key} className="truncate text-right font-medium tabular-nums text-foreground">
+                                  {formatVnd(o.paid_vnd)}
+                                </td>
+                              );
+                            case "transit":
+                              return (
+                                <td key={col.key} className="truncate text-right tabular-nums text-subtle">
+                                  {formatVnd(o.transit_shipping_vnd)}
+                                </td>
+                              );
+                            default:
+                              return null;
+                          }
+                        })}
+                        <td className="text-right">
                           <div className="inline-flex items-center justify-end gap-1">
                             <button
                               type="button"
                               onClick={(e) => void handleDuplicateOrder(e, o.id)}
                               disabled={busy}
                               title={lang === "en" ? "Duplicate order" : "Nhân bản đơn"}
-                              className="rounded p-1 text-muted transition-colors hover:bg-surface-subtle hover:text-foreground"
+                              className="rounded-lg p-1 text-muted transition-colors hover:bg-surface-subtle hover:text-foreground"
                             >
                               <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
@@ -1221,13 +1298,13 @@ export function BatchesView() {
         subtitle={t.batches.subtitle}
         actions={
           <>
-            <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5">
+            <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode("batches")}
-                className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-all ${
                   viewMode === "batches"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -1237,9 +1314,9 @@ export function BatchesView() {
               <button
                 type="button"
                 onClick={() => setViewMode("overview")}
-                className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-all ${
                   viewMode === "overview"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -1250,7 +1327,7 @@ export function BatchesView() {
             <button
               type="button"
               onClick={() => setShowCreateBatch(true)}
-              className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
+              className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               <span>{t.batches.createBatch}</span>
@@ -1306,18 +1383,18 @@ export function BatchesView() {
               <input className={inputClass} placeholder={t.batches.descPlaceholder} value={bDesc} onChange={(e) => setBDesc(e.target.value)} />
             </div>
           </div>
-          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setShowCreateBatch(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {t.batches.cancel}
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               {t.batches.saveBatch}
             </button>
@@ -1328,7 +1405,7 @@ export function BatchesView() {
       {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
           {[
             { id: "all", label: t.batches.filterAll },
             { id: "taobao", label: "Taobao" },
@@ -1341,10 +1418,10 @@ export function BatchesView() {
                 key={f.id}
                 type="button"
                 onClick={() => setPlatformFilter(f.id)}
-                className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex h-full items-center rounded-lg px-3 text-xs font-medium transition-all ${
                   active
-                    ? "bg-foreground text-background"
-                    : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                    : "text-muted hover:text-foreground"
                 }`}
               >
                 {f.label}
@@ -1377,13 +1454,13 @@ export function BatchesView() {
           }
         />
       ) : viewMode === "overview" ? (
-        <div className="max-h-[calc(100vh-290px)] overflow-auto rounded-xl border border-border bg-surface">
+        <div className="atelier-sheet max-h-[calc(100vh-290px)] overflow-auto rounded-2xl border border-border/90 bg-surface">
           <table
             style={{ width: `${overviewLayout.totalWidth}px`, minWidth: "100%" }}
-            className="table-fixed border-collapse text-left text-xs"
+            className="atelier-table table-fixed"
           >
             <TableColGroup layout={overviewLayout} />
-            <thead className="sticky top-0 z-10 bg-surface-subtle">
+            <thead className="sticky top-0 z-10 bg-surface">
               <tr className="border-b border-border text-xs font-medium text-muted">
                 {overviewLayout.visibleColumns.map((col) => (
                   <ResizableTh
@@ -1518,13 +1595,13 @@ export function BatchesView() {
           </table>
         </div>
       ) : (
-        <div className="max-h-[calc(100vh-290px)] overflow-auto rounded-xl border border-border bg-surface">
+        <div className="atelier-sheet max-h-[calc(100vh-290px)] overflow-auto rounded-2xl border border-border/90 bg-surface">
           <table
             style={{ width: `${listLayout.totalWidth}px`, minWidth: "100%" }}
-            className="table-fixed border-collapse text-left text-[13px]"
+            className="atelier-table table-fixed"
           >
             <TableColGroup layout={listLayout} />
-            <thead className="sticky top-0 z-10 bg-surface-subtle">
+            <thead className="sticky top-0 z-10 bg-surface">
               <tr className="border-b border-border text-xs font-medium text-muted">
                 {listLayout.visibleColumns.map((col) => (
                   <ResizableTh

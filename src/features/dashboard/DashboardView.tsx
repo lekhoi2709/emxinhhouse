@@ -15,6 +15,7 @@ import {
 import { PageHeader } from "@/components/ui/PageHeader";
 import { NavSection, WorkspaceId } from "@/components/ui/Sidebar";
 import { StatsStrip } from "@/components/ui/StatsStrip";
+import { StatusDot } from "@/components/ui/StatusDot";
 import { BatchSummary, listBatches } from "@/features/batches/api";
 import { CashflowResponse, listCashflow } from "@/features/cashflow/api";
 import { InventoryResponse, listInventory } from "@/features/inventory/api";
@@ -37,16 +38,18 @@ function marginStatus(pct: number | null): HealthStatus {
   return "bad";
 }
 
-function statusPillClasses(status: HealthStatus): string {
+function marginStatusTone(
+  status: HealthStatus
+): "success" | "warning" | "danger" | "neutral" {
   switch (status) {
     case "good":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300";
+      return "success";
     case "caution":
-      return "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300";
+      return "warning";
     case "bad":
-      return "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300";
+      return "danger";
     default:
-      return "border-border bg-surface-subtle text-muted";
+      return "neutral";
   }
 }
 
@@ -291,7 +294,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
     metrics.slices.find((s) => s.id === hoveredSlice) ?? null;
 
   const cardClass =
-    "rounded-xl border border-border bg-surface";
+    "atelier-sheet rounded-2xl border border-border/90 bg-surface";
 
   const statusWord =
     mStatus === "good"
@@ -322,7 +325,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             type="button"
             onClick={() => void loadAll(true)}
             disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -387,14 +390,10 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         {/* CHART 1: Semi-circle Animated Margin Gauge */}
         <section className={`${cardClass} flex flex-col justify-between p-5 lg:col-span-5`}>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="font-display text-[16px] font-medium text-foreground">
               {lang === "en" ? "Profit Margin" : "Biên lợi nhuận"}
             </h3>
-            <span
-              className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusPillClasses(mStatus)}`}
-            >
-              {statusWord}
-            </span>
+            <StatusDot tone={marginStatusTone(mStatus)}>{statusWord}</StatusDot>
           </div>
 
           <div className="my-2 flex flex-col items-center">
@@ -501,7 +500,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         {/* CHART 2: Interactive Animated Bar Chart (Sales Trend / Batches Spend) */}
         <section className={`${cardClass} flex flex-col justify-between p-5 lg:col-span-7`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="font-display text-[16px] font-medium text-foreground">
               {effectiveBarMode === "sales"
                 ? lang === "en"
                   ? "Revenue & Profit"
@@ -510,13 +509,13 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                   ? "Import Batches Spend"
                   : "Giá trị các đợt nhập"}
             </h3>
-            <div className="inline-flex h-8 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+            <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setBarMode("sales")}
-                className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
+                className={`inline-flex h-full items-center rounded-lg px-2.5 font-medium transition-all ${
                   effectiveBarMode === "sales"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -525,9 +524,9 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
               <button
                 type="button"
                 onClick={() => setBarMode("batches")}
-                className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
+                className={`inline-flex h-full items-center rounded-lg px-2.5 font-medium transition-all ${
                   effectiveBarMode === "batches"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -630,7 +629,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
         {/* CHART 3: Interactive Donut Chart (Cashflow Mix) */}
         <section className={`${cardClass} p-5 lg:col-span-5`}>
-          <h3 className="text-sm font-semibold text-foreground">
+          <h3 className="font-display text-[16px] font-medium text-foreground">
             {lang === "en" ? "Cashflow Mix" : "Cơ cấu dòng tiền"}
           </h3>
 
@@ -729,7 +728,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         {/* CHART 4: Stock Distribution Bar + Interactive Alert Tiles */}
         <section className={`${cardClass} flex flex-col justify-between p-5 lg:col-span-7`}>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="font-display text-[16px] font-medium text-foreground">
               {lang === "en" ? "Stock & Pricing Health" : "Sức khoẻ tồn kho & định giá"}
             </h3>
             <span className="text-xs tabular-nums text-muted">
@@ -796,7 +795,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                 setCached("inventory:initial_price_filter", "thin_margin");
                 onNavigate("inventory", "warehouse");
               }}
-              className="group rounded-lg border border-border bg-surface-subtle p-3 text-left transition hover:border-rose-300 dark:hover:border-rose-800"
+              className="group rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 text-left transition hover:border-rose-300 hover:bg-surface-subtle dark:hover:border-rose-800"
             >
               <p className="text-[11px] text-muted">
                 {lang === "en" ? "Margin <30%" : "Biên < 30%"}
@@ -821,7 +820,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
                 setCached("inventory:initial_price_filter", "unpriced");
                 onNavigate("inventory", "warehouse");
               }}
-              className="group rounded-lg border border-border bg-surface-subtle p-3 text-left transition hover:border-amber-300 dark:hover:border-amber-800"
+              className="group rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 text-left transition hover:border-amber-300 hover:bg-surface-subtle dark:hover:border-amber-800"
             >
               <p className="text-[11px] text-muted">
                 {lang === "en" ? "Unpriced" : "Chưa có giá"}
@@ -843,7 +842,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <button
               type="button"
               onClick={() => onNavigate("inventory", "warehouse")}
-              className="group rounded-lg border border-border bg-surface-subtle p-3 text-left transition hover:border-border-strong"
+              className="group rounded-xl border border-border/80 bg-surface-subtle/60 p-3.5 text-left transition hover:border-border-strong hover:bg-surface-subtle"
             >
               <p className="text-[11px] text-muted">
                 {lang === "en" ? "Low / Out" : "Sắp / Hết"}
@@ -864,9 +863,9 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         <button
           type="button"
           onClick={() => setGuideOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left"
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
         >
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+          <span className="font-display inline-flex items-center gap-2 text-[15.5px] font-medium text-foreground">
             <BookOpen className="h-4 w-4 text-accent" strokeWidth={1.75} />
             {lang === "en"
               ? "Boutique Margin & Metric Guide"
@@ -895,7 +894,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="atelier-table-sm">
                 <thead>
                   <tr className="border-b border-border text-[11px] text-muted">
                     <th className="py-2 pr-4 font-medium">

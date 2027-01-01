@@ -137,7 +137,7 @@ export function BulkSkuMatrix({ orderId, onAdded }: BulkSkuMatrixProps) {
   }
 
   const inputCls =
-    "h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
+    "h-9 w-full rounded-lg border border-border-strong/90 bg-surface px-3 text-xs text-foreground outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const allColors = Array.from(new Set([...prefs.presetColors, ...selectedColors]));
   const allSizes = Array.from(new Set([...prefs.presetSizes, ...selectedSizes]));
@@ -213,7 +213,7 @@ export function BulkSkuMatrix({ orderId, onAdded }: BulkSkuMatrixProps) {
                   key={c}
                   type="button"
                   onClick={() => toggleColor(c)}
-                  className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs transition-colors ${
+                  className={`inline-flex h-7 items-center rounded-lg px-2.5 text-xs transition-colors ${
                     active
                       ? "btn-accent font-medium"
                       : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
@@ -260,7 +260,7 @@ export function BulkSkuMatrix({ orderId, onAdded }: BulkSkuMatrixProps) {
                   key={s}
                   type="button"
                   onClick={() => toggleSize(s)}
-                  className={`inline-flex h-7 items-center rounded-md px-2.5 text-xs transition-colors ${
+                  className={`inline-flex h-7 items-center rounded-lg px-2.5 text-xs transition-colors ${
                     active
                       ? "btn-accent font-medium"
                       : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"

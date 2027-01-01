@@ -45,6 +45,25 @@ function loadViewMode(): ProductViewMode {
   return window.localStorage.getItem(VIEW_MODE_KEY) === "list" ? "list" : "grid";
 }
 
+function colorToDotHex(name: string): string {
+  const n = name.trim().toLowerCase();
+  if (!n) return "#d6c8cd";
+  if (n.includes("trắng") || n.includes("white")) return "#f8f5f2";
+  if (n.includes("đen") || n.includes("black")) return "#231f20";
+  if (n.includes("hồng") || n.includes("pink") || n.includes("rose")) return "#d98ca0";
+  if (n.includes("đỏ") || n.includes("red") || n.includes("rượu") || n.includes("wine")) return "#9f3644";
+  if (n.includes("vàng") || n.includes("yellow") || n.includes("bơ")) return "#e2c16b";
+  if (n.includes("navy") || n.includes("than")) return "#2c3a56";
+  if (n.includes("xanh dương") || n.includes("xanh da trời") || n.includes("blue") || n.includes("sky")) return "#7fa6cc";
+  if (n.includes("xanh") || n.includes("green") || n.includes("rêu") || n.includes("sage") || n.includes("matcha")) return "#6f967c";
+  if (n.includes("xám") || n.includes("ghi") || n.includes("gray") || n.includes("grey")) return "#9a9496";
+  if (n.includes("nâu") || n.includes("brown") || n.includes("cafe") || n.includes("chocolate")) return "#7c5a46";
+  if (n.includes("kem") || n.includes("be") || n.includes("cream") || n.includes("beige") || n.includes("ivory")) return "#e8dccb";
+  if (n.includes("tím") || n.includes("purple") || n.includes("lilac")) return "#a992c2";
+  if (n.includes("cam") || n.includes("orange") || n.includes("đào")) return "#d98a66";
+  return "#c4adb2";
+}
+
 function summarizeVariants(item: ProductWithVariants) {
   const totalStock = item.variants.reduce((sum, v) => sum + v.stock_qty, 0);
   const costs = item.variants
@@ -325,7 +344,7 @@ export function ProductsView() {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             <span>{t.products.addProduct}</span>
@@ -353,13 +372,13 @@ export function ProductsView() {
           />
         </div>
 
-        <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+        <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
           <button
             type="button"
             onClick={() => switchViewMode("grid")}
-            className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors ${
+            className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 font-medium transition-all ${
               viewMode === "grid"
-                ? "bg-surface text-foreground shadow-2xs"
+                ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -369,9 +388,9 @@ export function ProductsView() {
           <button
             type="button"
             onClick={() => switchViewMode("list")}
-            className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors ${
+            className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 font-medium transition-all ${
               viewMode === "list"
-                ? "bg-surface text-foreground shadow-2xs"
+                ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -387,10 +406,10 @@ export function ProductsView() {
           <button
             type="button"
             onClick={() => setCategoryFilter("all")}
-            className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
+            className={`inline-flex h-8 items-center rounded-full border px-3.5 text-xs font-medium transition-colors ${
               categoryFilter === "all"
-                ? "bg-foreground text-background"
-                : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                ? "border-accent-soft bg-accent-soft text-accent"
+                : "border-border/90 bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
             }`}
           >
             {lang === "en" ? "All styles" : "Tất cả"}
@@ -402,10 +421,10 @@ export function ProductsView() {
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex h-8 items-center rounded-full border px-3.5 text-xs font-medium transition-colors ${
                   active
-                    ? "bg-foreground text-background"
-                    : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                    ? "border-accent-soft bg-accent-soft text-accent"
+                    : "border-border/90 bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
                 }`}
               >
                 {cat}
@@ -441,8 +460,8 @@ export function ProductsView() {
           }
         />
       ) : viewMode === "grid" ? (
-        /* BOUTIQUE CARD GRID VIEW */
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        /* PARISIAN LOOKBOOK CARD GRID */
+        <div className="grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {pageItems.map((entry) => {
             const { product, variants } = entry;
             const coverUrl = covers[product.id];
@@ -463,85 +482,97 @@ export function ProductsView() {
                   setSelectedProductId(product.id);
                   setDetailTab("variants");
                 }}
-                className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface text-left transition-colors hover:border-border-strong hover:bg-surface-hover/40"
+                className="group flex flex-col text-left focus:outline-none"
               >
-                {/* Fashion vertical-friendly cover */}
-                <div className="relative aspect-[4/4.2] w-full overflow-hidden border-b border-border bg-surface-subtle">
+                {/* Floating 4:5 fashion lookbook frame (zero boxy card chrome) */}
+                <div className="atelier-sheet relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-border/80 bg-surface-subtle transition-all duration-300 group-hover:border-border-strong group-focus-visible:ring-2 group-focus-visible:ring-accent/40">
                   {coverUrl ? (
                     <img
                       src={coverUrl}
                       alt={product.name}
                       loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.035]"
                     />
                   ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-muted/45">
-                      <Tag className="h-7 w-7" strokeWidth={1.4} />
-                      <span className="text-[11px] font-medium">
-                        {lang === "en" ? "No photo" : "Chưa có ảnh"}
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted/45">
+                      <Tag className="h-7 w-7" strokeWidth={1.25} />
+                      <span className="font-display text-xs italic tracking-wide">
+                        {lang === "en" ? "No lookbook photo" : "Chưa có ảnh mẫu"}
                       </span>
                     </div>
                   )}
                   <span
-                    className={`absolute right-2.5 top-2.5 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                    className={`absolute right-3 top-3 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums shadow-xs ${
                       stats.totalStock > 0
-                        ? "border-border bg-surface text-foreground shadow-2xs"
-                        : "border-border bg-surface-subtle text-muted"
+                        ? "border-border/80 bg-surface/95 text-foreground"
+                        : "border-border/70 bg-surface-subtle/95 text-muted"
                     }`}
                   >
                     {lang === "en" ? `${stats.totalStock} left` : `Tồn ${stats.totalStock}`}
                   </span>
                 </div>
 
-                {/* Clean metadata + size strip + margin */}
-                <div className="flex flex-1 flex-col justify-between gap-2.5 p-3.5">
+                {/* Editorial caption below image */}
+                <div className="flex flex-1 flex-col justify-between gap-2 px-0.5 pt-3">
                   <div>
-                    <h3 className="line-clamp-1 text-[13.5px] font-semibold text-foreground">
-                      {product.name}
-                    </h3>
-                    <p className="mt-0.5 truncate text-xs text-muted">
-                      {product.category || (lang === "en" ? "Uncategorized" : "Chưa phân loại")} ·{" "}
-                      <span className="tabular-nums">
-                        {variants.length} {lang === "en" ? "SKUs" : "biến thể"}
-                      </span>
-                    </p>
-                    {stats.sizes.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {stats.sizes.slice(0, 5).map((sz) => (
-                          <span
-                            key={sz}
-                            className="rounded bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-subtle"
-                          >
-                            {sz}
-                          </span>
-                        ))}
-                        {stats.sizes.length > 5 && (
-                          <span className="rounded bg-surface-subtle px-1.5 py-0.5 text-[10.5px] text-muted">
-                            +{stats.sizes.length - 5}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-baseline justify-between gap-2 border-t border-border/70 pt-2.5 text-xs tabular-nums">
-                    <div className="min-w-0 truncate">
-                      <span className="text-[11px] text-muted">
-                        {lang === "en" ? "Cost" : "Vốn"}{" "}
-                      </span>
-                      <span className="font-medium text-subtle">
-                        {formatVnd(stats.minCost)}
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-baseline gap-1.5 text-right">
-                      {stats.marginPct != null && (
-                        <span className={`text-[11px] font-semibold ${marginTone}`}>
-                          {stats.marginPct}%
-                        </span>
-                      )}
-                      <span className="text-[13px] font-semibold text-foreground">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="font-display line-clamp-1 text-[15px] font-medium leading-snug text-foreground transition-colors group-hover:text-accent">
+                        {product.name}
+                      </h3>
+                      <span className="shrink-0 text-[13.5px] font-semibold tabular-nums text-foreground">
                         {stats.minPrice != null ? formatVnd(stats.minPrice) : "—"}
                       </span>
+                    </div>
+
+                    <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="truncate">
+                        {product.category || (lang === "en" ? "Uncategorized" : "Chưa phân loại")} ·{" "}
+                        <span className="tabular-nums">
+                          {variants.length} {lang === "en" ? "SKUs" : "SKU"}
+                        </span>
+                      </span>
+                      {stats.colors.length > 0 && (
+                        <span
+                          className="flex shrink-0 items-center gap-1"
+                          title={stats.colors.join(", ")}
+                        >
+                          {stats.colors.slice(0, 4).map((color) => (
+                            <span
+                              key={color}
+                              style={{ backgroundColor: colorToDotHex(color) }}
+                              className="h-2.5 w-2.5 rounded-full border border-border-strong/70"
+                            />
+                          ))}
+                          {stats.colors.length > 4 && (
+                            <span className="text-[10px] tabular-nums text-muted">
+                              +{stats.colors.length - 4}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 border-t border-border/65 pt-2 text-[11.5px] tabular-nums">
+                    <div className="flex min-w-0 items-center gap-1 truncate text-muted">
+                      {stats.sizes.length > 0 ? (
+                        <span className="truncate">
+                          {stats.sizes.slice(0, 4).join(" · ")}
+                          {stats.sizes.length > 4 ? ` +${stats.sizes.length - 4}` : ""}
+                        </span>
+                      ) : (
+                        <span>
+                          {lang === "en" ? "Cost" : "Vốn"} {formatVnd(stats.minCost)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5 text-muted">
+                      <span>{formatVnd(stats.minCost)}</span>
+                      {stats.marginPct != null && (
+                        <span className={`font-semibold ${marginTone}`}>
+                          · {stats.marginPct}%
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -550,14 +581,14 @@ export function ProductsView() {
           })}
         </div>
       ) : (
-        /* FLAT LIST TABLE VIEW (zero nested borders) */
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full min-w-[680px] border-collapse text-left text-[13px]">
+        /* STUDIO LEDGER LIST VIEW */
+        <div className="atelier-sheet overflow-x-auto rounded-2xl border border-border/90 bg-surface">
+          <table className="atelier-table min-w-[680px]">
             <thead>
-              <tr className="border-b border-border bg-surface-subtle/60 text-xs font-medium text-muted">
-                <th className="px-4 py-2.5">{lang === "en" ? "Product" : "Mẫu sản phẩm"}</th>
-                <th className="px-4 py-2.5">{lang === "en" ? "Variants" : "Màu / Size"}</th>
-                <th className="px-4 py-2.5 text-right">{t.products.colStock}</th>
+              <tr className="border-b border-border bg-surface text-xs font-medium text-muted">
+                <th className="px-4 py-3">{lang === "en" ? "Product" : "Mẫu sản phẩm"}</th>
+                <th className="px-4 py-3">{lang === "en" ? "Variants" : "Màu / Size"}</th>
+                <th className="px-4 py-3 text-right">{t.products.colStock}</th>
                 <th className="px-4 py-2.5 text-right">{t.products.colLastCost}</th>
                 <th className="px-4 py-2.5 text-right">{t.products.colDefaultPrice}</th>
                 <th className="w-10 px-3 py-2.5" />
@@ -710,18 +741,18 @@ export function ProductsView() {
               onChange={(e) => setNewCategory(e.target.value)}
             />
           </div>
-          <div className="flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" strokeWidth={2} />
               <span>{t.products.addProduct}</span>
@@ -730,14 +761,14 @@ export function ProductsView() {
         </form>
       </Modal>
 
-      {/* Product Detail Pop-up Modal (Variants & Photos) */}
+      {/* Product Detail Pop-up Modal (Parisian Studio Folio Inspector) */}
       <Modal
         open={selectedItem != null}
         onClose={() => {
           setSelectedProductId(null);
           setEditingVariantPriceId(null);
         }}
-        size="lg"
+        size="xl"
         bodyClassName="p-0"
         title={selectedItem?.product.name}
         subtitle={
@@ -746,210 +777,280 @@ export function ProductsView() {
             : undefined
         }
       >
-        {selectedItem && (
-          <div>
-            {/* Clean underlined tabs */}
-            <div className="flex items-center gap-5 border-b border-border bg-surface-subtle/40 px-5 pt-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setDetailTab("variants")}
-                className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 font-medium transition-colors ${
-                  detailTab === "variants"
-                    ? "border-[var(--accent)] text-foreground"
-                    : "border-transparent text-muted hover:text-foreground"
-                }`}
-              >
-                <Tag className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>
-                  {lang === "en" ? "SKU Variants" : "Biến thể SKU"} (
-                  {selectedItem.variants.length})
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDetailTab("photos")}
-                className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 font-medium transition-colors ${
-                  detailTab === "photos"
-                    ? "border-[var(--accent)] text-foreground"
-                    : "border-transparent text-muted hover:text-foreground"
-                }`}
-              >
-                <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>{lang === "en" ? "Photos" : "Ảnh sản phẩm"}</span>
-              </button>
-            </div>
+        {selectedItem && (() => {
+          const stats = summarizeVariants(selectedItem);
+          const coverUrl = covers[selectedItem.product.id];
+          return (
+            <div>
+              {/* Studio Summary Strip with cover thumbnail */}
+              <div className="flex flex-wrap items-center gap-5 border-b border-border/80 bg-surface-subtle/35 px-6 py-4">
+                <div className="flex h-14 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/80 bg-surface-subtle">
+                  {coverUrl ? (
+                    <img
+                      src={coverUrl}
+                      alt={selectedItem.product.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <Tag className="h-4 w-4 text-muted/50" strokeWidth={1.5} />
+                  )}
+                </div>
 
-            <div key={detailTab} className="animate-view-in p-5">
-              {detailTab === "variants" ? (
-                <div className="space-y-4">
-                  {/* Flat variants table */}
-                  {selectedItem.variants.length > 0 ? (
-                    <div className="overflow-x-auto rounded-lg border border-border">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-border bg-surface-subtle/60 text-[11px] text-muted">
-                            <th className="px-3.5 py-2 font-medium">{t.products.colColor}</th>
-                            <th className="px-3.5 py-2 font-medium">{t.products.colSize}</th>
-                            <th className="px-3.5 py-2 text-right font-medium">{t.products.colStock}</th>
-                            <th className="px-3.5 py-2 text-right font-medium">{t.products.colLastCost}</th>
-                            <th className="px-3.5 py-2 text-right font-medium">{t.products.colDefaultPrice}</th>
-                            <th className="w-10 px-2.5 py-2" />
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                          {selectedItem.variants.map((v) => (
-                            <tr key={v.id} className="transition-colors hover:bg-surface-hover">
-                              <td className="whitespace-nowrap px-3.5 py-2 font-medium text-foreground">
-                                {v.color || "—"}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2 text-subtle">
-                                {v.size}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2 text-right font-semibold tabular-nums">
-                                {v.stock_qty}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2 text-right tabular-nums text-muted">
-                                {formatVnd(v.last_unit_cost_vnd)}
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2 text-right tabular-nums">
-                                {editingVariantPriceId === v.id ? (
-                                  <input
-                                    type="text"
-                                    autoFocus
-                                    value={editingVariantPriceInput}
-                                    onChange={(e) => setEditingVariantPriceInput(e.target.value)}
-                                    onBlur={() => void handleSaveVariantPrice(v)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === "Enter") {
-                                        e.preventDefault();
-                                        void handleSaveVariantPrice(v);
-                                      } else if (e.key === "Escape") {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setEditingVariantPriceId(null);
+                <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+                  <div>
+                    <dt className="text-[11px] font-medium text-muted">
+                      {lang === "en" ? "Total stock" : "Tổng tồn kho"}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                      {stats.totalStock}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-muted">
+                      {lang === "en" ? "Lowest cost" : "Giá vốn thấp nhất"}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-subtle">
+                      {formatVnd(stats.minCost)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-muted">
+                      {lang === "en" ? "Retail from" : "Giá bán từ"}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                      {formatVnd(stats.minPrice)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-medium text-muted">
+                      {lang === "en" ? "Gross margin" : "Biên lợi nhuận"}
+                    </dt>
+                    <dd
+                      className={`mt-0.5 text-lg font-semibold tabular-nums ${
+                        stats.marginPct == null
+                          ? "text-muted"
+                          : stats.marginPct >= 45
+                            ? "text-emerald-700 dark:text-emerald-400"
+                            : stats.marginPct >= 30
+                              ? "text-amber-700 dark:text-amber-400"
+                              : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {stats.marginPct != null ? `${stats.marginPct}%` : "—"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              {/* Clean underlined tabs */}
+              <div className="flex items-center gap-6 border-b border-border/80 px-6 pt-2.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setDetailTab("variants")}
+                  className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 font-medium transition-colors ${
+                    detailTab === "variants"
+                      ? "border-[var(--accent)] text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <Tag className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>
+                    {lang === "en" ? "SKU Variants" : "Biến thể SKU"} (
+                    {selectedItem.variants.length})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailTab("photos")}
+                  className={`inline-flex items-center gap-1.5 border-b-2 pb-2.5 font-medium transition-colors ${
+                    detailTab === "photos"
+                      ? "border-[var(--accent)] text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  <ImageIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{lang === "en" ? "Photos" : "Ảnh sản phẩm"}</span>
+                </button>
+              </div>
+
+              <div key={detailTab} className="animate-view-in">
+                {detailTab === "variants" ? (
+                  <div>
+                    {/* Flush edge-to-edge variants table (zero double-boxed frame) */}
+                    {selectedItem.variants.length > 0 ? (
+                      <div className="overflow-x-auto">
+                        <table className="atelier-table-sm">
+                          <thead>
+                            <tr>
+                              <th className="pl-6!">{t.products.colColor}</th>
+                              <th>{t.products.colSize}</th>
+                              <th className="text-right">{t.products.colStock}</th>
+                              <th className="text-right">{t.products.colLastCost}</th>
+                              <th className="text-right">{t.products.colDefaultPrice}</th>
+                              <th className="w-12 pr-6!" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedItem.variants.map((v) => (
+                              <tr key={v.id}>
+                                <td className="whitespace-nowrap pl-6! font-medium text-foreground">
+                                  {v.color || "—"}
+                                </td>
+                                <td className="whitespace-nowrap text-subtle">
+                                  {v.size}
+                                </td>
+                                <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                                  {v.stock_qty}
+                                </td>
+                                <td className="whitespace-nowrap text-right tabular-nums text-muted">
+                                  {formatVnd(v.last_unit_cost_vnd)}
+                                </td>
+                                <td className="whitespace-nowrap text-right tabular-nums">
+                                  {editingVariantPriceId === v.id ? (
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      value={editingVariantPriceInput}
+                                      onChange={(e) => setEditingVariantPriceInput(e.target.value)}
+                                      onBlur={() => void handleSaveVariantPrice(v)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          void handleSaveVariantPrice(v);
+                                        } else if (e.key === "Escape") {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          setEditingVariantPriceId(null);
+                                        }
+                                      }}
+                                      placeholder="0"
+                                      className="h-7 w-28 rounded-lg border border-accent bg-surface px-2 text-right text-xs tabular-nums text-foreground outline-none ring-2 ring-accent/15"
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => {
+                                        setEditingVariantPriceId(v.id);
+                                        setEditingVariantPriceInput(
+                                          v.default_sale_price_vnd != null
+                                            ? String(v.default_sale_price_vnd)
+                                            : ""
+                                        );
+                                      }}
+                                      title={
+                                        lang === "en"
+                                          ? "Click to edit default sale price"
+                                          : "Bấm để sửa nhanh giá bán mặc định"
                                       }
-                                    }}
-                                    placeholder="0"
-                                    className="h-7 w-28 rounded-md border border-accent bg-surface px-2 text-right text-xs tabular-nums text-foreground outline-none ring-2 ring-accent/15"
-                                  />
-                                ) : (
+                                      className="group/price inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-right transition-colors hover:bg-surface-subtle"
+                                    >
+                                      <span
+                                        className={
+                                          v.default_sale_price_vnd == null
+                                            ? "text-accent"
+                                            : "font-medium text-foreground"
+                                        }
+                                      >
+                                        {v.default_sale_price_vnd != null
+                                          ? formatVnd(v.default_sale_price_vnd)
+                                          : lang === "en"
+                                            ? "Set price"
+                                            : "Đặt giá"}
+                                      </span>
+                                      <Pencil
+                                        className="h-3 w-3 text-muted opacity-50 transition-opacity group-hover/price:opacity-100"
+                                        strokeWidth={1.75}
+                                      />
+                                    </button>
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap pr-6! text-right">
                                   <button
                                     type="button"
+                                    onClick={() => setPendingDeleteVariant(v)}
                                     disabled={busy}
-                                    onClick={() => {
-                                      setEditingVariantPriceId(v.id);
-                                      setEditingVariantPriceInput(
-                                        v.default_sale_price_vnd != null
-                                          ? String(v.default_sale_price_vnd)
-                                          : ""
-                                      );
-                                    }}
-                                    title={
-                                      lang === "en"
-                                        ? "Click to edit default sale price"
-                                        : "Bấm để sửa nhanh giá bán mặc định"
-                                    }
-                                    className="group/price inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-right transition-colors hover:bg-surface-subtle"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                                    aria-label={t.order.deleteOrder}
                                   >
-                                    <span
-                                      className={
-                                        v.default_sale_price_vnd == null
-                                          ? "text-muted"
-                                          : "font-medium text-foreground"
-                                      }
-                                    >
-                                      {formatVnd(v.default_sale_price_vnd)}
-                                    </span>
-                                    <Pencil
-                                      className="h-3 w-3 text-muted opacity-0 transition-opacity group-hover/price:opacity-100"
-                                      strokeWidth={1.75}
-                                    />
+                                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                                   </button>
-                                )}
-                              </td>
-                              <td className="whitespace-nowrap px-2.5 py-2 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => setPendingDeleteVariant(v)}
-                                  disabled={busy}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                                  aria-label={t.order.deleteOrder}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p className="py-4 text-center text-xs text-muted">
-                      {lang === "en"
-                        ? "No variants yet. Add a color and size below."
-                        : "Chưa có biến thể nào. Thêm màu và size bên dưới."}
-                    </p>
-                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="py-10 text-center text-xs text-muted">
+                        {lang === "en"
+                          ? "No variants yet. Add a color and size below."
+                          : "Chưa có biến thể nào. Thêm màu và size bên dưới."}
+                      </p>
+                    )}
 
-                  {/* Add variant form */}
-                  <form
-                    onSubmit={(e) => handleAddVariant(e, selectedItem.product.id)}
-                    className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-4"
-                  >
-                    <div className="flex flex-col gap-1.5 text-xs">
-                      <label className="font-medium text-subtle">{t.products.colColor}</label>
-                      <Input
-                        placeholder={t.products.colorPlaceholder}
-                        value={vColor}
-                        onChange={(e) => setVColor(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1.5 text-xs">
-                      <label className="font-medium text-subtle">{t.products.colSize}</label>
-                      <Input
-                        placeholder={t.products.sizePlaceholder}
-                        value={vSize}
-                        onChange={(e) => setVSize(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1.5 text-xs">
-                      <label className="font-medium text-subtle">
-                        {t.products.colDefaultPrice}
-                      </label>
-                      <Input
-                        className="tabular-nums"
-                        placeholder={t.products.salePricePlaceholder}
-                        value={vSalePrice}
-                        onChange={(e) => setVSalePrice(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="btn-accent inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium disabled:opacity-50"
-                      >
-                        <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                        <span>{t.products.saveSku}</span>
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              ) : (
-                <AttachmentGallery
-                  entityType="product"
-                  entityId={selectedItem.product.id}
-                  title={
-                    lang === "en"
-                      ? "Product photos (optional)"
-                      : "Ảnh sản phẩm (không bắt buộc)"
-                  }
-                  onChanged={() => void refresh()}
-                />
-              )}
+                    {/* Clean hairline-separated Add Variant footer */}
+                    <form
+                      onSubmit={(e) => handleAddVariant(e, selectedItem.product.id)}
+                      className="grid grid-cols-1 gap-3 border-t border-border/80 bg-surface-subtle/25 px-6 py-4 sm:grid-cols-4"
+                    >
+                      <div className="flex flex-col gap-1.5 text-xs">
+                        <label className="font-medium text-subtle">{t.products.colColor}</label>
+                        <Input
+                          placeholder={t.products.colorPlaceholder}
+                          value={vColor}
+                          onChange={(e) => setVColor(e.target.value)}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5 text-xs">
+                        <label className="font-medium text-subtle">{t.products.colSize}</label>
+                        <Input
+                          placeholder={t.products.sizePlaceholder}
+                          value={vSize}
+                          onChange={(e) => setVSize(e.target.value)}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5 text-xs">
+                        <label className="font-medium text-subtle">
+                          {t.products.colDefaultPrice}
+                        </label>
+                        <Input
+                          className="tabular-nums"
+                          placeholder={t.products.salePricePlaceholder}
+                          value={vSalePrice}
+                          onChange={(e) => setVSalePrice(e.target.value)}
+                        />
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="btn-accent inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium disabled:opacity-50"
+                        >
+                          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                          <span>{t.products.saveSku}</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                ) : (
+                  <div className="px-6 py-5">
+                    <AttachmentGallery
+                      entityType="product"
+                      entityId={selectedItem.product.id}
+                      title={
+                        lang === "en"
+                          ? "Product photos (optional)"
+                          : "Ảnh sản phẩm (không bắt buộc)"
+                      }
+                      onChanged={() => void refresh()}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
 
       <ConfirmDialog

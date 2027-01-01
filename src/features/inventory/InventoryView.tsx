@@ -1,7 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
   Boxes,
   ChevronRight,
   ClipboardCheck,
@@ -17,6 +15,7 @@ import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { StatsStrip } from "@/components/ui/StatsStrip";
+import { StatusDot } from "@/components/ui/StatusDot";
 import {
   ResizableTh,
   TableColGroup,
@@ -130,6 +129,8 @@ export function InventoryView() {
   const [modalSku, setModalSku] = useState<InventoryItem | null>(null);
   const [skuMovements, setSkuMovements] = useState<StockMovementView[]>([]);
   const [skuLedgerLoading, setSkuLedgerLoading] = useState(false);
+  const [modalEditingPrice, setModalEditingPrice] = useState(false);
+  const [modalPriceVal, setModalPriceVal] = useState("");
 
   // Notice banner
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,6 +192,7 @@ export function InventoryView() {
 
   async function openSkuHistory(item: InventoryItem) {
     setModalSku(item);
+    setModalEditingPrice(false);
     setSkuLedgerLoading(true);
     try {
       setSkuMovements(await listStockMovements(item.variant_id, 120));
@@ -372,6 +374,53 @@ export function InventoryView() {
       await updateVariant(item.variant_id, {
         default_sale_price_vnd: parsed,
       });
+      if (modalSku && modalSku.variant_id === item.variant_id) {
+        setModalSku((prev) =>
+          prev
+            ? { ...prev, default_sale_price_vnd: parsed > 0 ? parsed : null }
+            : null
+        );
+      }
+      setNotice(null);
+      toast.success(
+        lang === "en"
+          ? `Updated sale price for ${item.product_name}.`
+          : `Đã cập nhật giá bán cho ${item.product_name}.`
+      );
+      await refreshInventory(search, stockFilter);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setSavingPriceId(null);
+    }
+  }
+
+  function startModalPriceEdit(item: InventoryItem) {
+    setModalPriceVal(
+      item.default_sale_price_vnd != null && item.default_sale_price_vnd > 0
+        ? String(item.default_sale_price_vnd)
+        : ""
+    );
+    setModalEditingPrice(true);
+  }
+
+  async function saveModalPrice(item: InventoryItem) {
+    if (!modalEditingPrice) return;
+    const trimmed = modalPriceVal.trim();
+    const parsed = trimmed ? parseVnd(trimmed) : 0;
+    setModalEditingPrice(false);
+    if (parsed === (item.default_sale_price_vnd ?? 0)) return;
+    setSavingPriceId(item.variant_id);
+    setError(null);
+    try {
+      await updateVariant(item.variant_id, {
+        default_sale_price_vnd: parsed,
+      });
+      setModalSku((prev) =>
+        prev && prev.variant_id === item.variant_id
+          ? { ...prev, default_sale_price_vnd: parsed > 0 ? parsed : null }
+          : prev
+      );
       setNotice(null);
       toast.success(
         lang === "en"
@@ -466,13 +515,13 @@ export function InventoryView() {
         subtitle={t.inventory.subtitle}
         actions={
           <>
-            <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5">
+            <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
               <button
                 type="button"
                 onClick={() => setActiveTab("stock")}
-                className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-all ${
                   activeTab === "stock"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -482,9 +531,9 @@ export function InventoryView() {
               <button
                 type="button"
                 onClick={() => setActiveTab("ledger")}
-                className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-all ${
                   activeTab === "ledger"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -497,7 +546,7 @@ export function InventoryView() {
               type="button"
               onClick={() => openAdjustModal()}
               disabled={items.length === 0}
-              className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
             >
               <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>{lang === "en" ? "Adjust stock" : "Kiểm kho / Điều chỉnh"}</span>
@@ -531,52 +580,56 @@ export function InventoryView() {
 
           {/* Filter & Search Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {filters.map((f) => {
-                const active = stockFilter === f.id && priceFilter === "all";
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => {
-                      setPriceFilter("all");
-                      setStockFilter(f.id);
-                    }}
-                    className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
-                      active
-                        ? "bg-foreground text-background"
-                        : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-              {(
-                [
-                  { id: "unpriced", vi: "Chưa có giá", en: "Unpriced" },
-                  { id: "thin_margin", vi: "Biên < 30%", en: "Margin <30%" },
-                ] as const
-              ).map((pf) => {
-                const active = priceFilter === pf.id;
-                return (
-                  <button
-                    key={pf.id}
-                    type="button"
-                    onClick={() => {
-                      setStockFilter("all");
-                      setPriceFilter(active ? "all" : pf.id);
-                    }}
-                    className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
-                      active
-                        ? "bg-foreground text-background"
-                        : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
-                    }`}
-                  >
-                    {lang === "en" ? pf.en : pf.vi}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
+                {filters.map((f) => {
+                  const active = stockFilter === f.id && priceFilter === "all";
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        setPriceFilter("all");
+                        setStockFilter(f.id);
+                      }}
+                      className={`inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium transition-all ${
+                        active
+                          ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                          : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "unpriced", vi: "Chưa có giá", en: "Unpriced" },
+                    { id: "thin_margin", vi: "Biên < 30%", en: "Margin <30%" },
+                  ] as const
+                ).map((pf) => {
+                  const active = priceFilter === pf.id;
+                  return (
+                    <button
+                      key={pf.id}
+                      type="button"
+                      onClick={() => {
+                        setStockFilter("all");
+                        setPriceFilter(active ? "all" : pf.id);
+                      }}
+                      className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-accent-soft bg-accent-soft text-accent"
+                          : "border-border/90 bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                      }`}
+                    >
+                      {lang === "en" ? pf.en : pf.vi}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -679,22 +732,22 @@ export function InventoryView() {
               }
             />
           ) : (
-            <div className="max-h-[calc(100vh-310px)] overflow-auto rounded-xl border border-border bg-surface">
+            <div className="atelier-sheet max-h-[calc(100vh-310px)] overflow-auto rounded-2xl border border-border/90 bg-surface">
               <table
-                style={{ width: `${invLayout.totalWidth + 72}px`, minWidth: "100%" }}
-                className="table-fixed border-collapse text-left text-[13px]"
+                style={{ width: `${invLayout.totalWidth + 84}px`, minWidth: "100%" }}
+                className="atelier-table table-fixed"
               >
                 <colgroup>
-                  <col style={{ width: "36px" }} />
+                  <col style={{ width: "44px" }} />
                   {invLayout.visibleColumns.map((col) => (
                     <col
                       key={col.key}
                       style={{ width: `${invLayout.widths[col.key] ?? col.defaultWidth}px` }}
                     />
                   ))}
-                  <col style={{ width: "36px" }} />
+                  <col style={{ width: "40px" }} />
                 </colgroup>
-                <thead className="sticky top-0 z-10 bg-surface-subtle">
+                <thead className="sticky top-0 z-10 bg-surface">
                   <tr className="border-b border-border text-xs font-medium text-muted">
                     <th className="w-9 px-3 py-3 text-center">
                       <input
@@ -812,7 +865,9 @@ export function InventoryView() {
                                       startInlinePriceEdit(item);
                                     }
                                   }}
-                                  className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-foreground"
+                                  className={`whitespace-nowrap px-3 py-2 text-right tabular-nums text-foreground ${
+                                    editingPriceId !== item.variant_id ? "cursor-pointer" : ""
+                                  }`}
                                 >
                                   {editingPriceId === item.variant_id ? (
                                     <input
@@ -904,13 +959,13 @@ export function InventoryView() {
             <TableLayoutPicker layout={ledgerLayout} />
           </div>
 
-          <div className="max-h-[calc(100vh-260px)] overflow-auto rounded-xl border border-border bg-surface">
+          <div className="atelier-sheet max-h-[calc(100vh-260px)] overflow-auto rounded-2xl border border-border/90 bg-surface">
             <table
               style={{ width: `${ledgerLayout.totalWidth}px`, minWidth: "100%" }}
-              className="table-fixed border-collapse text-left text-[13px]"
+              className="atelier-table table-fixed"
             >
               <TableColGroup layout={ledgerLayout} />
-              <thead className="sticky top-0 z-10 bg-surface-subtle">
+              <thead className="sticky top-0 z-10 bg-surface">
                 <tr className="border-b border-border text-xs font-medium text-muted">
                   {ledgerLayout.visibleColumns.map((col) => (
                     <ResizableTh
@@ -964,20 +1019,9 @@ export function InventoryView() {
                             case "reason":
                               return (
                                 <td key={col.key} className="whitespace-nowrap px-4 py-3">
-                                  <span
-                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                                      isIn
-                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                        : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
-                                    }`}
-                                  >
-                                    {isIn ? (
-                                      <ArrowDownLeft className="h-3 w-3" strokeWidth={2} />
-                                    ) : (
-                                      <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
-                                    )}
+                                  <StatusDot tone={isIn ? "success" : "danger"}>
                                     {reasonLabel(m.reason)}
-                                  </span>
+                                  </StatusDot>
                                 </td>
                               );
                             case "delta":
@@ -1019,18 +1063,22 @@ export function InventoryView() {
         </div>
       )}
 
-      {/* SKU History Pop-up Modal */}
+      {/* SKU Inspector & Stock History Modal */}
       <Modal
         open={modalSku != null}
-        onClose={() => setModalSku(null)}
-        size="lg"
+        onClose={() => {
+          setModalSku(null);
+          setModalEditingPrice(false);
+        }}
+        size="xl"
+        bodyClassName="p-0"
         title={modalSku?.product_name}
         headerActions={
           modalSku ? (
             <button
               type="button"
               onClick={() => openAdjustModal(modalSku)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>{lang === "en" ? "Adjust stock" : "Điều chỉnh tồn"}</span>
@@ -1039,78 +1087,247 @@ export function InventoryView() {
         }
         subtitle={
           modalSku ? (
-            <>
-              {[modalSku.color || "—", modalSku.size].join(" / ")} ·{" "}
-              {lang === "en" ? "In stock" : "Tồn"}:{" "}
-              <strong className="tabular-nums text-foreground">
-                {modalSku.stock_qty}
-              </strong>{" "}
-              · {lang === "en" ? "Cost" : "Vốn"}:{" "}
-              <span className="tabular-nums">{formatVnd(modalSku.last_unit_cost_vnd)}</span> ·{" "}
-              {lang === "en" ? "Price" : "Giá bán"}:{" "}
-              <span className="tabular-nums">{formatVnd(modalSku.default_sale_price_vnd)}</span>
-              {modalMargin != null && (
-                <span>
-                  {" "}
-                  · {lang === "en" ? "Margin" : "Biên LN"}:{" "}
-                  <strong className="tabular-nums">{modalMargin}%</strong>
-                </span>
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>{modalSku.color || "—"}</span>
+              <span className="text-border-strong">/</span>
+              <span>{modalSku.size}</span>
+              {modalSku.sku_code && (
+                <>
+                  <span className="text-border-strong">·</span>
+                  <span className="font-mono text-[11px]">{modalSku.sku_code}</span>
+                </>
               )}
-            </>
+            </span>
           ) : undefined
         }
       >
-        {skuLedgerLoading ? (
-          <p className="py-8 text-center text-xs text-muted">{t.inventory.loading}</p>
-        ) : skuMovements.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted">
-            {t.inventory.ledgerEmpty}
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-surface-subtle/70 text-[11px] text-muted">
-                  <th className="px-3 py-2">{t.inventory.colTime}</th>
-                  <th className="px-3 py-2">{t.inventory.colReason}</th>
-                  <th className="px-3 py-2 text-right">{t.inventory.colDelta}</th>
-                  <th className="px-3 py-2 text-right">{t.inventory.colUnitCost}</th>
-                  <th className="px-3 py-2">{t.inventory.colRef}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {skuMovements.map((m) => {
-                  const isIn = m.qty_delta > 0;
-                  return (
-                    <tr key={m.id}>
-                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted">
-                        {formatTimestamp(m.created_at, lang)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-medium text-foreground">
-                        {reasonLabel(m.reason)}
-                      </td>
-                      <td
-                        className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${
-                          isIn
-                            ? "text-emerald-700 dark:text-emerald-400"
-                            : "text-rose-600 dark:text-rose-400"
-                        }`}
+        {modalSku && (() => {
+          const totalIn = skuMovements
+            .filter((m) => m.qty_delta > 0)
+            .reduce((s, m) => s + m.qty_delta, 0);
+          const totalOut = skuMovements
+            .filter((m) => m.qty_delta < 0)
+            .reduce((s, m) => s + Math.abs(m.qty_delta), 0);
+          const stockTone =
+            modalSku.stock_qty <= 0
+              ? "text-muted"
+              : modalSku.stock_qty <= prefs.lowStockThreshold
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-emerald-600 dark:text-emerald-400";
+          const marginTone =
+            modalMargin == null
+              ? "neutral"
+              : modalMargin >= 45
+                ? "success"
+                : modalMargin >= 30
+                  ? "warning"
+                  : "danger";
+          const marginLabel =
+            modalMargin == null
+              ? lang === "en"
+                ? "Unpriced"
+                : "Chưa đặt giá"
+              : modalMargin >= 45
+                ? lang === "en"
+                  ? "Healthy"
+                  : "Tốt"
+                : modalMargin >= 30
+                  ? lang === "en"
+                    ? "Watch"
+                    : "Trung bình"
+                  : lang === "en"
+                    ? "Low margin"
+                    : "Biên thấp";
+          const stockValue =
+            modalSku.last_unit_cost_vnd != null
+              ? modalSku.stock_qty * modalSku.last_unit_cost_vnd
+              : null;
+
+          return (
+            <div>
+              {/* Structured 4-column Studio KPI Strip */}
+              <dl className="grid grid-cols-2 divide-y divide-border/75 border-b border-border/80 bg-surface-subtle/35 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {lang === "en" ? "In stock" : "Tồn khả dụng"}
+                  </dt>
+                  <dd className={`mt-1 text-xl font-semibold tabular-nums ${stockTone}`}>
+                    {modalSku.stock_qty}
+                  </dd>
+                  <p className="mt-0.5 truncate text-[11px] tabular-nums text-muted">
+                    {stockValue != null
+                      ? `${lang === "en" ? "Value" : "Tổng vốn"} ${formatVnd(stockValue)}`
+                      : "—"}
+                  </p>
+                </div>
+
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {lang === "en" ? "Last unit cost" : "Giá vốn gần nhất"}
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
+                    {formatVnd(modalSku.last_unit_cost_vnd)}
+                  </dd>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {lang === "en" ? "Per unit landed" : "Vốn thực / cái"}
+                  </p>
+                </div>
+
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {lang === "en" ? "Retail price" : "Giá bán lẻ"}
+                  </dt>
+                  <dd className="mt-1">
+                    {modalEditingPrice ? (
+                      <input
+                        autoFocus
+                        type="text"
+                        inputMode="numeric"
+                        value={modalPriceVal}
+                        onChange={(e) => setModalPriceVal(e.target.value)}
+                        onBlur={() => void saveModalPrice(modalSku)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void saveModalPrice(modalSku);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setModalEditingPrice(false);
+                          }
+                        }}
+                        placeholder="0"
+                        className="h-8 w-full max-w-[140px] rounded-lg border border-accent bg-surface px-2.5 text-sm font-semibold tabular-nums text-foreground outline-none ring-2 ring-accent/15"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={savingPriceId === modalSku.variant_id}
+                        onClick={() => startModalPriceEdit(modalSku)}
+                        className="group/mp inline-flex items-center gap-1.5 rounded-lg text-left transition-colors hover:text-accent"
                       >
-                        {isIn ? `+${m.qty_delta}` : m.qty_delta}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted">
-                        {formatVnd(m.unit_cost_vnd)}
-                      </td>
-                      <td className="px-3 py-2 text-muted">
-                        {m.note || (m.ref_type ? `${m.ref_type} #${m.ref_id}` : "—")}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                        <span
+                          className={`text-xl font-semibold tabular-nums ${
+                            modalSku.default_sale_price_vnd != null &&
+                            modalSku.default_sale_price_vnd > 0
+                              ? "text-foreground group-hover/mp:text-accent"
+                              : "text-accent"
+                          }`}
+                        >
+                          {modalSku.default_sale_price_vnd != null &&
+                          modalSku.default_sale_price_vnd > 0
+                            ? formatVnd(modalSku.default_sale_price_vnd)
+                            : lang === "en"
+                              ? "Set price"
+                              : "Đặt giá"}
+                        </span>
+                        <Pencil
+                          className="h-3.5 w-3.5 text-muted opacity-60 transition-opacity group-hover/mp:opacity-100"
+                          strokeWidth={1.75}
+                        />
+                      </button>
+                    )}
+                  </dd>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {lang === "en" ? "Click to edit" : "Bấm để sửa nhanh"}
+                  </p>
+                </div>
+
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {lang === "en" ? "Gross margin" : "Biên lợi nhuận"}
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
+                    {modalMargin != null ? `${modalMargin}%` : "—"}
+                  </dd>
+                  <div className="mt-0.5">
+                    <StatusDot tone={marginTone}>{marginLabel}</StatusDot>
+                  </div>
+                </div>
+              </dl>
+
+              {/* Flush Movement History Section */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/75 px-6 py-3.5">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-accent" strokeWidth={1.75} />
+                  <h4 className="font-display text-[15px] font-medium text-foreground">
+                    {lang === "en" ? "Stock movement history" : "Lịch sử nhập – xuất kho"}
+                  </h4>
+                  <span className="text-xs tabular-nums text-muted">
+                    ({skuMovements.length})
+                  </span>
+                </div>
+                {skuMovements.length > 0 && (
+                  <div className="flex items-center gap-3 text-xs tabular-nums text-muted">
+                    <span className="text-emerald-700 dark:text-emerald-400">
+                      +{totalIn} {lang === "en" ? "in" : "nhập"}
+                    </span>
+                    <span>·</span>
+                    <span className={totalOut > 0 ? "text-rose-600 dark:text-rose-400" : ""}>
+                      -{totalOut} {lang === "en" ? "out" : "xuất"}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {skuLedgerLoading ? (
+                <p className="py-12 text-center text-xs text-muted">
+                  {t.inventory.loading}
+                </p>
+              ) : skuMovements.length === 0 ? (
+                <p className="py-12 text-center text-xs text-muted">
+                  {t.inventory.ledgerEmpty}
+                </p>
+              ) : (
+                <div className="overflow-x-auto pb-2">
+                  <table className="atelier-table-sm">
+                    <thead>
+                      <tr>
+                        <th className="pl-6!">{t.inventory.colTime}</th>
+                        <th>{t.inventory.colReason}</th>
+                        <th className="text-right">{t.inventory.colDelta}</th>
+                        <th className="text-right">{t.inventory.colUnitCost}</th>
+                        <th className="pr-6!">{t.inventory.colRef}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {skuMovements.map((m) => {
+                        const isIn = m.qty_delta > 0;
+                        return (
+                          <tr key={m.id}>
+                            <td className="whitespace-nowrap pl-6! tabular-nums text-muted">
+                              {formatTimestamp(m.created_at, lang)}
+                            </td>
+                            <td className="whitespace-nowrap">
+                              <StatusDot tone={isIn ? "success" : "danger"}>
+                                {reasonLabel(m.reason)}
+                              </StatusDot>
+                            </td>
+                            <td
+                              className={`whitespace-nowrap text-right font-semibold tabular-nums ${
+                                isIn
+                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  : "text-rose-600 dark:text-rose-400"
+                              }`}
+                            >
+                              {isIn ? `+${m.qty_delta}` : m.qty_delta}
+                            </td>
+                            <td className="whitespace-nowrap text-right tabular-nums text-muted">
+                              {formatVnd(m.unit_cost_vnd)}
+                            </td>
+                            <td className="pr-6! text-subtle">
+                              {m.note || (m.ref_type ? `${m.ref_type} #${m.ref_id}` : "—")}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </Modal>
 
       {/* Manual Stock Adjustment / Stocktake Modal */}
@@ -1225,7 +1442,7 @@ export function InventoryView() {
           </div>
 
           {adjTargetSku && adjPreviewDelta != null && (
-            <div className="flex items-center justify-between rounded-lg border border-border bg-surface-subtle px-3.5 py-2.5 text-xs tabular-nums">
+            <div className="flex items-center justify-between rounded-xl border border-border/80 bg-surface-subtle/60 px-4 py-3 text-xs tabular-nums">
               <span className="text-muted">
                 {lang === "en" ? "Stock change preview" : "Dự kiến biến động tồn"}
               </span>
@@ -1246,18 +1463,18 @@ export function InventoryView() {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setAdjustOpen(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
             <button
               type="submit"
               disabled={adjBusy || !adjVariantId}
-              className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               {adjBusy
                 ? lang === "en"
@@ -1356,18 +1573,18 @@ export function InventoryView() {
                   : "Tất cả SKU đang chọn sẽ được gán mức giá bán mặc định này."}
           </p>
 
-          <div className="flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setBulkPriceOpen(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
             <button
               type="submit"
               disabled={bulkBusy}
-              className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               {bulkBusy
                 ? lang === "en"

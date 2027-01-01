@@ -204,7 +204,7 @@ export function ImportsView() {
             type="button"
             disabled={parsing || committing}
             onClick={() => fileInputRef.current?.click()}
-            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors disabled:opacity-50"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>{parsing ? t.imports.parsing : t.imports.pickFile}</span>
@@ -219,14 +219,14 @@ export function ImportsView() {
       {!preview && (
         <section
           onClick={() => !parsing && !committing && fileInputRef.current?.click()}
-          className="cursor-pointer rounded-xl border border-dashed border-border-strong bg-surface p-5 transition-colors hover:border-accent-soft hover:bg-surface-hover/50"
+          className="atelier-sheet cursor-pointer rounded-2xl border border-dashed border-border-strong bg-surface p-6 transition-colors hover:border-accent-soft hover:bg-surface-hover/40"
         >
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
               <Upload className="h-4 w-4" strokeWidth={1.75} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-foreground">
+              <h3 className="font-display text-[16px] font-medium text-foreground">
                 {t.imports.step1Title}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-muted">
@@ -239,11 +239,11 @@ export function ImportsView() {
 
       {/* Step 2 & 3: Preview, edit & commit */}
       {preview && (
-        <section className="space-y-4 rounded-xl border border-border bg-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        <section className="atelier-sheet space-y-4 rounded-2xl border border-border/90 bg-surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3.5">
             <div>
-              <h3 className="text-sm font-semibold text-foreground">
-                {t.imports.step2Title} — <span className="font-mono">{preview.file_name}</span>
+              <h3 className="font-display text-[16px] font-medium text-foreground">
+                {t.imports.step2Title} — <span className="font-mono text-sm">{preview.file_name}</span>
               </h3>
               <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
@@ -329,7 +329,7 @@ export function ImportsView() {
 
                 {b.include && (
                   <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+                    <table className="atelier-table-sm min-w-[720px]">
                       <thead>
                         <tr className="border-b border-border text-muted">
                           <th className="px-2 py-2 font-medium">{t.imports.colInclude}</th>
@@ -412,10 +412,10 @@ export function ImportsView() {
       )}
 
       {/* Export .xlsx panel */}
-      <section className="rounded-xl border border-border bg-surface p-5">
+      <section className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5">
         <div className="flex items-center gap-2">
           <Download className="h-4 w-4 text-accent" strokeWidth={1.75} />
-          <h3 className="text-sm font-semibold text-foreground">
+          <h3 className="font-display text-[16px] font-medium text-foreground">
             {t.imports.exportTitle}
           </h3>
         </div>
@@ -436,7 +436,7 @@ export function ImportsView() {
               type="button"
               disabled={exporting !== null}
               onClick={() => void handleExport(btn.kind)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
               {btn.label}
@@ -446,10 +446,10 @@ export function ImportsView() {
       </section>
 
       {/* Import History */}
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
-        <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
+      <section className="atelier-sheet overflow-hidden rounded-2xl border border-border/90 bg-surface">
+        <div className="flex items-center gap-2 border-b border-border/80 px-5 py-3.5">
           <History className="h-4 w-4 text-accent" strokeWidth={1.75} />
-          <h3 className="text-sm font-semibold text-foreground">
+          <h3 className="font-display text-[16px] font-medium text-foreground">
             {t.imports.historyTitle}
           </h3>
         </div>
@@ -459,9 +459,9 @@ export function ImportsView() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+            <table className="atelier-table min-w-[600px]">
               <thead>
-                <tr className="border-b border-border bg-surface-subtle/60 text-muted">
+                <tr className="border-b border-border bg-surface text-muted">
                   <th className="px-4 py-2.5 font-medium">{t.imports.colFile}</th>
                   <th className="px-4 py-2.5 font-medium">{t.imports.colTime}</th>
                   <th className="px-4 py-2.5 text-right font-medium">{t.imports.colCounts}</th>

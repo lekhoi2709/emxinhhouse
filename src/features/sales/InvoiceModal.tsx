@@ -109,19 +109,20 @@ export function InvoiceModal({ detail, onClose }: InvoiceModalProps) {
       <div
         id="emxinh-printable-invoice"
         onMouseDown={(e) => e.stopPropagation()}
-        className={`animate-modal-in flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl transition-[max-width] duration-150 ${
+        style={{ boxShadow: "var(--shadow-modal)" }}
+        className={`animate-modal-in flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-border/90 bg-surface transition-[max-width] duration-150 ${
           isThermal ? "max-w-[340px]" : "max-w-lg"
         }`}
       >
         {/* Top Action Bar (hidden when printing) */}
-        <div className="no-print flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-          <div className="inline-flex h-8 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+        <div className="no-print flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/80 px-5 py-3">
+          <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setPaperMode("a5")}
-              className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
+              className={`inline-flex h-full items-center rounded-lg px-2.5 font-medium transition-all ${
                 paperMode === "a5"
-                  ? "bg-surface text-foreground shadow-2xs"
+                  ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -130,9 +131,9 @@ export function InvoiceModal({ detail, onClose }: InvoiceModalProps) {
             <button
               type="button"
               onClick={() => setPaperMode("k80")}
-              className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
+              className={`inline-flex h-full items-center rounded-lg px-2.5 font-medium transition-all ${
                 paperMode === "k80"
-                  ? "bg-surface text-foreground shadow-2xs"
+                  ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -144,7 +145,7 @@ export function InvoiceModal({ detail, onClose }: InvoiceModalProps) {
             <button
               type="button"
               onClick={() => void handleCopySummary()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-600" strokeWidth={2} />
@@ -164,7 +165,7 @@ export function InvoiceModal({ detail, onClose }: InvoiceModalProps) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium"
+              className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium"
             >
               <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>{lang === "en" ? "Print" : "In"}</span>

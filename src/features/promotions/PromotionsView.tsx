@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Edit3, Plus, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
@@ -243,30 +244,29 @@ export function PromotionsView() {
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Name *" : "Tên chương trình *"}
               </span>
-              <input
+              <Input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={lang === "en" ? "e.g., VIP 10% Off" : "VD: Giảm 10% khách quen"}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Code (optional)" : "Mã ưu đãi (tuỳ chọn)"}
               </span>
-              <input
+              <Input
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="VIP10"
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-xs uppercase text-foreground outline-none focus:border-accent"
+                className="font-mono uppercase"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Discount type" : "Kiểu giảm"}
               </span>
               <Select
@@ -278,7 +278,7 @@ export function PromotionsView() {
               </Select>
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {discountType === "percent"
                   ? lang === "en"
                     ? "Percent (%)"
@@ -287,51 +287,50 @@ export function PromotionsView() {
                     ? "Amount (₫)"
                     : "Số tiền giảm (₫)"}
               </span>
-              <input
+              <Input
                 required
                 inputMode="numeric"
                 value={discountValue}
                 onChange={(e) => setDiscountValue(e.target.value)}
                 placeholder={discountType === "percent" ? "10" : "50000"}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-xs text-foreground outline-none focus:border-accent"
+                className="font-mono"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Min order (₫)" : "Đơn tối thiểu (₫)"}
               </span>
-              <input
+              <Input
                 inputMode="numeric"
                 value={minOrder}
                 onChange={(e) => setMinOrder(e.target.value)}
                 placeholder="0"
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-xs text-foreground outline-none focus:border-accent"
+                className="font-mono"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Note" : "Ghi chú"}
               </span>
-              <input
+              <Input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               {saving
                 ? lang === "en"
@@ -346,7 +345,7 @@ export function PromotionsView() {
       </Modal>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
           {(
             [
               { id: "all", vi: "Tất cả", en: "All" },
@@ -360,10 +359,10 @@ export function PromotionsView() {
                 key={f.id}
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
-                className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
+                className={`inline-flex h-full items-center rounded-lg px-3 text-xs font-medium transition-all ${
                   active
-                    ? "bg-foreground text-background"
-                    : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                    : "text-muted hover:text-foreground"
                 }`}
               >
                 {lang === "en" ? f.en : f.vi}
@@ -375,14 +374,14 @@ export function PromotionsView() {
         <TableLayoutPicker layout={promoLayout} />
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+      <div className="atelier-sheet overflow-x-auto rounded-2xl border border-border/90 bg-surface">
         <table
           style={{ width: `${promoLayout.totalWidth + 80}px`, minWidth: "100%" }}
-          className="table-fixed border-collapse text-left text-[13px]"
+          className="atelier-table table-fixed"
         >
           <TableColGroup layout={promoLayout} trailingActionWidth={80} />
           <thead>
-            <tr className="border-b border-border bg-surface-subtle/60 text-xs font-medium text-muted">
+            <tr className="border-b border-border bg-surface text-xs font-medium text-muted">
               {promoLayout.visibleColumns.map((col) => (
                 <ResizableTh
                   key={col.key}
@@ -469,12 +468,18 @@ export function PromotionsView() {
                                 e.stopPropagation();
                                 void handleToggle(p);
                               }}
-                              className={`inline-flex h-6 items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+                              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${
                                 p.active
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                  : "border-border bg-surface-subtle text-muted"
+                                  ? "border-border bg-surface text-emerald-800 hover:bg-surface-hover dark:text-emerald-300"
+                                  : "border-border/80 bg-surface-subtle/70 text-muted hover:bg-surface-hover"
                               }`}
                             >
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  p.active ? "bg-emerald-500" : "bg-muted/55"
+                                }`}
+                              />
                               {p.active
                                 ? lang === "en"
                                   ? "Active"

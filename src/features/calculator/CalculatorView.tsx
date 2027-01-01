@@ -566,7 +566,7 @@ export function CalculatorView() {
           <button
             type="button"
             onClick={() => startCreateFormula()}
-            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             <span>{lang === "en" ? "New formula" : "Tạo công thức"}</span>
@@ -581,13 +581,13 @@ export function CalculatorView() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* LEFT COLUMN: Saved Formulas + Quick Pad */}
         <div className="space-y-3 lg:col-span-5">
-          <div className="inline-flex h-9 w-full items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+          <div className="inline-flex h-9 w-full items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setLeftTab("formulas")}
-              className={`flex h-full flex-1 items-center justify-center rounded-[5px] px-3 font-medium transition-colors ${
+              className={`flex h-full flex-1 items-center justify-center rounded-lg px-3 font-medium transition-all ${
                 leftTab === "formulas"
-                  ? "bg-surface text-foreground shadow-2xs"
+                  ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -596,9 +596,9 @@ export function CalculatorView() {
             <button
               type="button"
               onClick={() => setLeftTab("pad")}
-              className={`flex h-full flex-1 items-center justify-center rounded-[5px] px-3 font-medium transition-colors ${
+              className={`flex h-full flex-1 items-center justify-center rounded-lg px-3 font-medium transition-all ${
                 leftTab === "pad"
-                  ? "bg-surface text-foreground shadow-2xs"
+                  ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -632,10 +632,10 @@ export function CalculatorView() {
                         setError(null);
                         setFeedback(null);
                       }}
-                      className={`w-full rounded-xl border p-3.5 text-left transition ${
+                      className={`w-full rounded-2xl border p-4 text-left transition ${
                         selected
-                          ? "border-accent-soft bg-surface shadow-xs ring-1 ring-accent-soft"
-                          : "border-border bg-surface/80 hover:border-border-strong hover:bg-surface-hover"
+                          ? "atelier-sheet border-accent-soft bg-surface ring-1 ring-accent-soft"
+                          : "border-border/80 bg-surface/85 hover:border-border-strong hover:bg-surface"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -661,7 +661,7 @@ export function CalculatorView() {
             </div>
           ) : (
             /* Quick Scratchpad Calculator */
-            <div className="rounded-xl border border-border bg-surface p-4">
+            <div className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5">
               <div className="flex flex-col gap-1.5">
                 <span className="h-4 text-xs font-medium text-subtle">
                   {lang === "en" ? "Expression" : "Nhập phép tính tự do"}
@@ -805,10 +805,10 @@ export function CalculatorView() {
             /* FORMULA BUILDER / EDITOR */
             <form
               onSubmit={handleSaveFormula}
-              className="rounded-xl border border-border bg-surface p-5"
+              className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5"
             >
-              <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-                <h3 className="text-sm font-semibold text-foreground">
+              <div className="mb-4 flex items-center justify-between border-b border-border/80 pb-3.5">
+                <h3 className="font-display text-[16px] font-medium text-foreground">
                   {mode === "edit"
                     ? lang === "en"
                       ? "Edit Formula"
@@ -1025,12 +1025,12 @@ export function CalculatorView() {
           ) : selectedFormula ? (
             <>
               {/* RUNNER CARD */}
-              <div className="rounded-xl border border-border bg-surface p-5">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3.5">
+              <div className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/80 pb-3.5">
                   <div>
                     <div className="flex items-center gap-2">
                       <Calculator className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                      <h3 className="text-base font-semibold text-foreground">
+                      <h3 className="font-display text-[17px] font-medium text-foreground">
                         {selectedFormula.name}
                       </h3>
                     </div>
@@ -1115,11 +1115,11 @@ export function CalculatorView() {
               </div>
 
               {/* APPLY TO TARGET PANEL */}
-              <div className="rounded-xl border border-border bg-surface p-5">
+              <div className="atelier-sheet rounded-2xl border border-border/90 bg-surface p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Play className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                    <h4 className="text-sm font-semibold text-foreground">
+                    <h4 className="font-display text-[16px] font-medium text-foreground">
                       {lang === "en" ? "Apply Result Directly" : "Áp dụng kết quả vào đâu"}
                     </h4>
                   </div>

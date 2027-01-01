@@ -24,6 +24,7 @@ import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { StatsStrip } from "@/components/ui/StatsStrip";
+import { StatusDot } from "@/components/ui/StatusDot";
 import {
   ResizableTh,
   TableColGroup,
@@ -541,7 +542,7 @@ export function SalesView() {
   }
 
   const inputClass =
-    "h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
+    "h-9 w-full rounded-lg border border-border-strong/90 bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const summary = salesData?.summary;
   const orders = useMemo(() => {
@@ -583,9 +584,9 @@ export function SalesView() {
       {/* Split POS workspace: SKU picker + Active sale slip */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Left: Fast SKU picker — stretches smoothly to match right card height with zero bottom gap */}
-        <section className="flex flex-col rounded-xl border border-border bg-surface p-4 lg:col-span-7">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-3">
-            <h3 className="text-sm font-semibold text-foreground">
+        <section className="atelier-sheet flex flex-col rounded-2xl border border-border/90 bg-surface p-5 lg:col-span-7">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-3.5">
+            <h3 className="font-display text-[16px] font-medium text-foreground">
               {t.sales.pickerTitle}
             </h3>
             <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -593,10 +594,10 @@ export function SalesView() {
                 type="button"
                 onClick={() => setInStockOnly((v) => !v)}
                 aria-pressed={inStockOnly}
-                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors ${
                   inStockOnly
                     ? "border-accent-soft bg-accent-soft text-accent"
-                    : "border-border-strong bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
+                    : "border-border-strong/90 bg-surface text-muted hover:bg-surface-hover hover:text-foreground"
                 }`}
               >
                 <span
@@ -653,7 +654,7 @@ export function SalesView() {
                     className="flex items-center justify-between gap-3 py-2.5 text-sm"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-subtle">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/80 bg-surface-subtle">
                         {coverUrl ? (
                           <img
                             src={coverUrl}
@@ -693,7 +694,7 @@ export function SalesView() {
                       type="button"
                       onClick={() => addToCart(sku)}
                       disabled={disabled}
-                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-border-strong/90 bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:border-accent-soft hover:bg-accent-soft hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       {t.sales.addToCart}
@@ -707,16 +708,16 @@ export function SalesView() {
         </section>
 
         {/* Right: Active sale slip */}
-        <section className="flex flex-col justify-between rounded-xl border border-border bg-surface p-4 lg:col-span-5">
+        <section className="atelier-sheet flex flex-col justify-between rounded-2xl border border-border/90 bg-surface p-5 lg:col-span-5">
           <form onSubmit={handleCompleteSale} className="flex h-full flex-col justify-between space-y-4">
             <div>
-              <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="flex items-center justify-between gap-2 border-b border-border/80 pb-3.5">
                 <div className="flex items-center gap-2">
                   <ShoppingBag
                     className="h-4 w-4 text-accent"
                     strokeWidth={1.75}
                   />
-                  <h3 className="text-sm font-semibold text-foreground">
+                  <h3 className="font-display text-[16px] font-medium text-foreground">
                     {t.sales.cartTitle} ({cart.reduce((s, c) => s + c.qty, 0)})
                   </h3>
                 </div>
@@ -1063,17 +1064,17 @@ export function SalesView() {
       />
 
       {/* Sales history table — flush single-border card (no nested table frame) */}
-      <section className="overflow-hidden rounded-xl border border-border bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-4 py-3">
+      <section className="atelier-sheet overflow-hidden rounded-2xl border border-border/90 bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border/80 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-accent" strokeWidth={1.75} />
-            <h3 className="text-sm font-semibold text-foreground">
+            <h3 className="font-display text-[16px] font-medium text-foreground">
               {t.sales.historyTitle}
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <DateRangeFilter value={dateRange} onChange={setDateRange} size="sm" />
-            <div className="flex items-center gap-1">
+            <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
               {(
                 [
                   { id: "all", label: t.sales.filterAll },
@@ -1087,10 +1088,10 @@ export function SalesView() {
                     key={f.id}
                     type="button"
                     onClick={() => setStatusFilter(f.id)}
-                    className={`inline-flex h-8 items-center rounded-md px-2.5 text-xs font-medium transition ${
+                    className={`inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium transition-all ${
                       active
-                        ? "bg-foreground text-background"
-                        : "border border-border bg-surface text-subtle hover:bg-surface-hover"
+                        ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                        : "text-muted hover:text-foreground"
                     }`}
                   >
                     {f.label}
@@ -1110,11 +1111,11 @@ export function SalesView() {
           <div className="overflow-x-auto">
             <table
               style={{ width: `${salesLayout.totalWidth}px`, minWidth: "100%" }}
-              className="table-fixed border-collapse text-left text-[13px]"
+              className="atelier-table table-fixed"
             >
               <TableColGroup layout={salesLayout} />
               <thead>
-                <tr className="border-b border-border bg-surface-subtle/60 text-xs font-medium text-muted">
+                <tr className="border-b border-border bg-surface text-xs font-medium text-muted">
                   {salesLayout.visibleColumns.map((col) => (
                     <ResizableTh
                       key={col.key}
@@ -1189,15 +1190,9 @@ export function SalesView() {
                           case "status":
                             return (
                               <td key={col.key} className="whitespace-nowrap px-4 py-2.5">
-                                <span
-                                  className={`inline-block rounded-md border px-2 py-0.5 text-xs font-medium ${
-                                    isVoided
-                                      ? "border-border bg-surface-subtle text-muted"
-                                      : "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-300"
-                                  }`}
-                                >
+                                <StatusDot tone={isVoided ? "neutral" : "success"}>
                                   {isVoided ? t.sales.statusVoided : t.sales.statusCompleted}
-                                </span>
+                                </StatusDot>
                               </td>
                             );
                           default:
@@ -1213,27 +1208,40 @@ export function SalesView() {
         )}
       </section>
 
-      {/* Selected sale detail pop-up modal */}
+      {/* Selected sale detail pop-up modal (Parisian Studio Folio Inspector) */}
       <Modal
         open={selectedDetail != null}
         onClose={() => {
           setSelectedDetail(null);
           setConfirmingVoidId(null);
         }}
-        size="lg"
+        size="xl"
+        bodyClassName="p-0"
         title={
-          selectedDetail
-            ? selectedDetail.order.invoice_code ||
-              t.sales.detailTitle(selectedDetail.order.id)
-            : ""
+          selectedDetail ? (
+            <span className="inline-flex flex-wrap items-center gap-2.5">
+              <span>
+                {selectedDetail.order.invoice_code ||
+                  t.sales.detailTitle(selectedDetail.order.id)}
+              </span>
+              <StatusDot
+                tone={
+                  selectedDetail.order.status === "voided" ? "neutral" : "success"
+                }
+              >
+                {selectedDetail.order.status === "voided"
+                  ? t.sales.statusVoided
+                  : t.sales.statusCompleted}
+              </StatusDot>
+            </span>
+          ) : (
+            ""
+          )
         }
         subtitle={
           selectedDetail ? (
             <span className="tabular-nums">
               {formatDateTime(selectedDetail.order.sold_at, lang)}
-              {selectedDetail.order.customer_name
-                ? ` · ${selectedDetail.order.customer_name}`
-                : ""}
               {selectedDetail.order.promotion_name
                 ? ` · ${selectedDetail.order.promotion_name}`
                 : ""}
@@ -1247,7 +1255,7 @@ export function SalesView() {
               <button
                 type="button"
                 onClick={() => setInvoiceDetail(selectedDetail)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {lang === "en" ? "Invoice" : "Hoá đơn"}
@@ -1258,7 +1266,7 @@ export function SalesView() {
                     type="button"
                     onClick={() => void handleVoidSale(selectedDetail.order.id)}
                     disabled={busy}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                     {t.sales.confirmVoid}
@@ -1268,7 +1276,7 @@ export function SalesView() {
                     type="button"
                     onClick={() => setConfirmingVoidId(selectedDetail.order.id)}
                     disabled={busy}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-3 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
                   >
                     <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                     {t.sales.voidSale}
@@ -1278,98 +1286,164 @@ export function SalesView() {
           ) : undefined
         }
       >
-        {selectedDetail && (
-          <div className="space-y-4">
-            {/* Compact order summary strip */}
-            <dl className="grid grid-cols-3 gap-2.5 rounded-lg bg-surface-subtle p-3 text-xs">
-              <div>
-                <dt className="text-muted">{t.sales.totalCollect}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                  {formatVnd(selectedDetail.order.total_vnd)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted">{t.sales.estCost}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-subtle">
-                  {formatVnd(selectedDetail.order.total_cost_vnd)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted">{t.sales.colProfit}</dt>
-                <dd className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                  {selectedDetail.order.status === "voided"
-                    ? "—"
-                    : formatVnd(selectedDetail.order.profit_vnd)}
-                </dd>
-              </div>
-            </dl>
+        {selectedDetail && (() => {
+          const isVoided = selectedDetail.order.status === "voided";
+          const orderMargin =
+            !isVoided && selectedDetail.order.total_vnd > 0
+              ? Math.round(
+                  (selectedDetail.order.profit_vnd /
+                    selectedDetail.order.total_vnd) *
+                    100
+                )
+              : null;
+          const totalItemsQty = selectedDetail.items.reduce(
+            (s, it) => s + it.qty,
+            0
+          );
+          const payLabel =
+            selectedDetail.order.payment_method === "transfer"
+              ? lang === "en"
+                ? "Bank transfer"
+                : "Chuyển khoản"
+              : selectedDetail.order.payment_method === "card"
+                ? lang === "en"
+                  ? "Card"
+                  : "Thẻ"
+                : lang === "en"
+                  ? "Cash"
+                  : "Tiền mặt";
 
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full min-w-[520px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border bg-surface-subtle/60 text-[11px] text-muted">
-                    <th className="px-3 py-2 font-medium">{t.order.colProduct}</th>
-                    <th className="px-3 py-2 font-medium">{t.order.colColorSize}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t.sales.colQty}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t.sales.unitPriceLabel}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t.inventory.colUnitCost}</th>
-                    <th className="px-3 py-2 text-right font-medium">{t.sales.colProfit}</th>
-                    {selectedDetail.order.status === "completed" && (
-                      <th className="px-3 py-2 text-right font-medium" />
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {selectedDetail.items.map((it) => (
-                    <tr key={it.id}>
-                      <td className="px-3 py-2 font-medium text-foreground">
-                        {it.product_name}
-                      </td>
-                      <td className="px-3 py-2 text-subtle">
-                        {[it.color || "—", it.size].join(" / ")}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums">{it.qty}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">
-                        {formatVnd(it.unit_sale_price_vnd)}
-                      </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-muted">
-                        {formatVnd(it.unit_cost_vnd_snapshot)}
-                      </td>
-                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
-                        {formatVnd(it.line_profit_vnd)}
-                      </td>
-                      {selectedDetail.order.status === "completed" && (
-                        <td className="whitespace-nowrap px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => openExchangeModal(it)}
-                            className="inline-flex h-7 items-center gap-1 rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
-                          >
-                            <ArrowLeftRight className="h-3 w-3" strokeWidth={1.75} />
-                            <span>{lang === "en" ? "Exchange / Return" : "Đổi / Trả"}</span>
-                          </button>
-                        </td>
-                      )}
+          return (
+            <div>
+              {/* Flush 4-column Studio KPI Strip */}
+              <dl className="grid grid-cols-2 divide-y divide-border/75 border-b border-border/80 bg-surface-subtle/35 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {t.sales.totalCollect}
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
+                    {formatVnd(selectedDetail.order.total_vnd)}
+                  </dd>
+                  <p className="mt-0.5 text-[11px] tabular-nums text-muted">
+                    {selectedDetail.order.discount_vnd > 0
+                      ? `${lang === "en" ? "Discount" : "Đã giảm"} ${formatVnd(selectedDetail.order.discount_vnd)}`
+                      : `${totalItemsQty} ${lang === "en" ? "items" : "sản phẩm"}`}
+                  </p>
+                </div>
+
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {t.sales.estCost}
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-subtle">
+                    {formatVnd(selectedDetail.order.total_cost_vnd)}
+                  </dd>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {lang === "en" ? "COGS snapshot" : "Giá vốn thời điểm bán"}
+                  </p>
+                </div>
+
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {t.sales.colProfit}
+                  </dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {isVoided ? "—" : formatVnd(selectedDetail.order.profit_vnd)}
+                  </dd>
+                  <p className="mt-0.5 text-[11px] tabular-nums text-muted">
+                    {orderMargin != null
+                      ? `${lang === "en" ? "Margin" : "Biên lãi"} ${orderMargin}%`
+                      : "—"}
+                  </p>
+                </div>
+
+                <div className="px-6 py-4">
+                  <dt className="text-[11px] font-medium text-muted">
+                    {lang === "en" ? "Customer & Payment" : "Khách & Thanh toán"}
+                  </dt>
+                  <dd className="mt-1 truncate text-[15px] font-semibold text-foreground">
+                    {selectedDetail.order.customer_name ||
+                      (lang === "en" ? "Walk-in" : "Khách lẻ")}
+                  </dd>
+                  <p className="mt-0.5 text-[11px] text-muted">{payLabel}</p>
+                </div>
+              </dl>
+
+              {/* Flush Line Items Section */}
+              <div className="flex items-center justify-between border-b border-border/75 px-6 py-3">
+                <h4 className="font-display text-[15px] font-medium text-foreground">
+                  {lang === "en" ? "Sold items" : "Chi tiết sản phẩm"}
+                  <span className="ml-1.5 font-sans text-xs font-normal tabular-nums text-muted">
+                    ({selectedDetail.items.length})
+                  </span>
+                </h4>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="atelier-table-sm min-w-[560px]">
+                  <thead>
+                    <tr>
+                      <th className="pl-6!">{t.order.colProduct}</th>
+                      <th>{t.order.colColorSize}</th>
+                      <th className="text-right">{t.sales.colQty}</th>
+                      <th className="text-right">{t.sales.unitPriceLabel}</th>
+                      <th className="text-right">{t.inventory.colUnitCost}</th>
+                      <th className="text-right">{t.sales.colProfit}</th>
+                      {!isVoided && <th className="pr-6! text-right" />}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {selectedDetail.items.map((it) => (
+                      <tr key={it.id}>
+                        <td className="pl-6! font-medium text-foreground">
+                          {it.product_name}
+                        </td>
+                        <td className="text-subtle">
+                          {[it.color || "—", it.size].join(" / ")}
+                        </td>
+                        <td className="text-right tabular-nums">{it.qty}</td>
+                        <td className="text-right tabular-nums">
+                          {formatVnd(it.unit_sale_price_vnd)}
+                        </td>
+                        <td className="text-right tabular-nums text-muted">
+                          {formatVnd(it.unit_cost_vnd_snapshot)}
+                        </td>
+                        <td className="text-right font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                          {formatVnd(it.line_profit_vnd)}
+                        </td>
+                        {!isVoided && (
+                          <td className="whitespace-nowrap pr-6! text-right">
+                            <button
+                              type="button"
+                              onClick={() => openExchangeModal(it)}
+                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-border-strong/90 bg-surface px-2.5 text-[11px] font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                            >
+                              <ArrowLeftRight className="h-3 w-3" strokeWidth={1.75} />
+                              <span>{lang === "en" ? "Exchange / Return" : "Đổi / Trả"}</span>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-            <div className="border-t border-border pt-3">
-              <AttachmentGallery
-                entityType="sales_order"
-                entityId={selectedDetail.order.id}
-                title={
-                  lang === "en"
-                    ? "Transfer receipt / bill (optional)"
-                    : "Ảnh bill chuyển khoản / chứng từ (không bắt buộc)"
-                }
-                compact
-              />
+              <div className="border-t border-border/80 px-6 py-4">
+                <AttachmentGallery
+                  entityType="sales_order"
+                  entityId={selectedDetail.order.id}
+                  title={
+                    lang === "en"
+                      ? "Transfer receipt / bill (optional)"
+                      : "Ảnh bill chuyển khoản / chứng từ (không bắt buộc)"
+                  }
+                  compact
+                />
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* Item Exchange / Return Modal */}
@@ -1386,13 +1460,13 @@ export function SalesView() {
       >
         {exchangeItem && (
           <form onSubmit={handleSubmitExchange} className="space-y-4">
-            <div className="inline-flex h-9 w-full items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+            <div className="inline-flex h-9 w-full items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setExMode("exchange")}
-                className={`flex h-full flex-1 items-center justify-center rounded-[5px] font-medium transition-colors ${
+                className={`flex h-full flex-1 items-center justify-center rounded-lg font-medium transition-all ${
                   exMode === "exchange"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -1401,9 +1475,9 @@ export function SalesView() {
               <button
                 type="button"
                 onClick={() => setExMode("return")}
-                className={`flex h-full flex-1 items-center justify-center rounded-[5px] font-medium transition-colors ${
+                className={`flex h-full flex-1 items-center justify-center rounded-lg font-medium transition-all ${
                   exMode === "return"
-                    ? "bg-surface text-foreground shadow-2xs"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -1543,18 +1617,18 @@ export function SalesView() {
               </div>
             )}
 
-            <div className="flex justify-end gap-2 border-t border-border pt-3.5">
+            <div className="flex justify-end gap-2 border-t border-border/80 pt-4">
               <button
                 type="button"
                 onClick={() => setExchangeItem(null)}
-                className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
               >
                 {lang === "en" ? "Cancel" : "Huỷ"}
               </button>
               <button
                 type="submit"
                 disabled={exBusy || (exMode === "exchange" && !exTargetVariantId)}
-                className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+                className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
               >
                 {exBusy
                   ? lang === "en"

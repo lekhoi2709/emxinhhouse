@@ -20,6 +20,7 @@ import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { StatsStrip } from "@/components/ui/StatsStrip";
+import { StatusDot } from "@/components/ui/StatusDot";
 import {
   ResizableTh,
   TableColGroup,
@@ -331,14 +332,14 @@ export function CashflowView() {
             : "Ghi khoản thu / chi thủ công"
         }
         headerActions={
-          <div className="inline-flex rounded-lg border border-border bg-surface-subtle p-0.5">
+          <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
             <button
               type="button"
               onClick={() => setEntryType("expense")}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              className={`inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium transition-all ${
                 entryType === "expense"
-                  ? "bg-surface text-rose-700 shadow-xs dark:text-rose-400"
-                  : "text-muted"
+                  ? "bg-surface text-rose-700 shadow-2xs ring-1 ring-border/70 dark:text-rose-400"
+                  : "text-muted hover:text-foreground"
               }`}
             >
               {lang === "en" ? "Expense (-)" : "Khoản Chi (-)"}
@@ -346,10 +347,10 @@ export function CashflowView() {
             <button
               type="button"
               onClick={() => setEntryType("income")}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              className={`inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium transition-all ${
                 entryType === "income"
-                  ? "bg-surface text-emerald-700 shadow-xs dark:text-emerald-400"
-                  : "text-muted"
+                  ? "bg-surface text-emerald-700 shadow-2xs ring-1 ring-border/70 dark:text-emerald-400"
+                  : "text-muted hover:text-foreground"
               }`}
             >
               {lang === "en" ? "Income (+)" : "Khoản Thu (+)"}
@@ -419,18 +420,18 @@ export function CashflowView() {
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               {saving
                 ? lang === "en"
@@ -448,15 +449,15 @@ export function CashflowView() {
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+            <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
               {(["all", "income", "expense"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setTypeFilter(t)}
-                  className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
+                  className={`inline-flex h-full items-center rounded-lg px-3 font-medium transition-all ${
                     typeFilter === t
-                      ? "bg-surface text-foreground shadow-2xs"
+                      ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                       : "text-muted hover:text-foreground"
                   }`}
                 >
@@ -504,7 +505,7 @@ export function CashflowView() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={lang === "en" ? "Search note, category (/)..." : "Tìm ghi chú, danh mục (/)..."}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-none focus:border-accent"
+                className="h-9 w-full rounded-lg border border-border-strong/90 bg-surface pl-8 pr-3 text-xs text-foreground shadow-2xs outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
               />
             </div>
             <TableLayoutPicker layout={cfLayout} uiSize="default" />
@@ -515,14 +516,14 @@ export function CashflowView() {
       </div>
 
       {/* Ledger Table */}
-      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+      <div className="atelier-sheet overflow-hidden rounded-2xl border border-border/90 bg-surface">
         <div className="max-h-[calc(100vh-330px)] overflow-auto">
           <table
             style={{ width: `${cfLayout.totalWidth + 44}px`, minWidth: "100%" }}
-            className="table-fixed border-collapse text-left text-[13px]"
+            className="atelier-table table-fixed"
           >
             <TableColGroup layout={cfLayout} trailingActionWidth={44} />
-            <thead className="sticky top-0 z-10 bg-surface-subtle">
+            <thead className="sticky top-0 z-10 bg-surface">
               <tr className="border-b border-border text-xs font-medium text-muted">
                 {cfLayout.visibleColumns.map((col) => (
                   <ResizableTh
@@ -574,18 +575,7 @@ export function CashflowView() {
                           case "type":
                             return (
                               <td key={col.key} className="whitespace-nowrap px-3.5 py-2.5">
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                                    isIncome
-                                      ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                                      : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
-                                  }`}
-                                >
-                                  {isIncome ? (
-                                    <ArrowDownLeft className="h-3 w-3" strokeWidth={2} />
-                                  ) : (
-                                    <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
-                                  )}
+                                <StatusDot tone={isIncome ? "success" : "danger"}>
                                   {isIncome
                                     ? lang === "en"
                                       ? "Income"
@@ -593,7 +583,7 @@ export function CashflowView() {
                                     : lang === "en"
                                       ? "Expense"
                                       : "Chi"}
-                                </span>
+                                </StatusDot>
                               </td>
                             );
                           case "category":

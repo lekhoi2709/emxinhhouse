@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { Edit3, Plus, Search, Trash2 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatsStrip } from "@/components/ui/StatsStrip";
@@ -248,74 +249,70 @@ export function CustomersView() {
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Name *" : "Tên khách *"}
               </span>
-              <input
+              <Input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={lang === "en" ? "e.g., Linh Nguyen" : "VD: Chị Linh"}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Phone" : "Số điện thoại"}
               </span>
-              <input
+              <Input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="09xx..."
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs tabular-nums text-foreground outline-none focus:border-accent"
+                className="tabular-nums"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 IG / Facebook / Zalo
               </span>
-              <input
+              <Input
                 value={social}
                 onChange={(e) => setSocial(e.target.value)}
                 placeholder="@handle"
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Note (size, style)" : "Ghi chú (size, gu đồ)"}
               </span>
-              <input
+              <Input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={lang === "en" ? "Usually wears S" : "Thường mặc size S"}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
             </div>
             <div className="flex flex-col gap-1.5 text-xs sm:col-span-2">
-              <span className="h-4 font-medium text-muted">
+              <span className="h-4 font-medium text-subtle">
                 {lang === "en" ? "Address" : "Địa chỉ"}
               </span>
-              <input
+              <Input
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
             <button
               type="button"
               onClick={() => setShowForm(false)}
-              className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
             >
               {lang === "en" ? "Cancel" : "Huỷ"}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              className="btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
             >
               {saving
                 ? lang === "en"
@@ -340,19 +337,19 @@ export function CustomersView() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={lang === "en" ? "Search name, phone, handle (/)..." : "Tìm tên, SĐT, IG/Zalo (/)..."}
-            className="h-9 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-none focus:border-accent"
+            className="h-9 w-full rounded-lg border border-border-strong/90 bg-surface pl-8 pr-3 text-xs text-foreground shadow-2xs outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
           />
         </div>
         <TableLayoutPicker layout={custLayout} uiSize="default" />
       </div>
 
-      <div className="max-h-[calc(100vh-310px)] overflow-auto rounded-xl border border-border bg-surface">
+      <div className="atelier-sheet max-h-[calc(100vh-310px)] overflow-auto rounded-2xl border border-border/90 bg-surface">
         <table
           style={{ width: `${custLayout.totalWidth + 80}px`, minWidth: "100%" }}
-          className="table-fixed border-collapse text-left text-[13px]"
+          className="atelier-table table-fixed"
         >
           <TableColGroup layout={custLayout} trailingActionWidth={80} />
-          <thead className="sticky top-0 z-10 bg-surface-subtle">
+          <thead className="sticky top-0 z-10 bg-surface">
             <tr className="border-b border-border text-xs font-medium text-muted">
               {custLayout.visibleColumns.map((col) => (
                 <ResizableTh

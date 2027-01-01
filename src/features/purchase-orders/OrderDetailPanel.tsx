@@ -353,7 +353,7 @@ export function OrderDetailPanel({
   }
 
   const inputClass =
-    "h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
+    "h-9 w-full rounded-lg border border-border-strong/90 bg-surface px-3 text-xs text-foreground shadow-2xs outline-none transition-colors placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/15";
 
   const baseRate = detail?.pricing.exchange_rate_base_vnd ?? 0;
 
@@ -384,7 +384,7 @@ export function OrderDetailPanel({
             type="button"
             onClick={() => void handleDuplicateOrder()}
             disabled={busy}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
           >
             <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
             {lang === "en" ? "Duplicate" : "Nhân bản"}
@@ -393,7 +393,7 @@ export function OrderDetailPanel({
             type="button"
             onClick={() => setConfirmDeleteOpen(true)}
             disabled={busy}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface px-2.5 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
             {t.order.deleteOrder}
@@ -790,17 +790,17 @@ export function OrderDetailPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Tag className="h-4 w-4 text-accent" strokeWidth={1.75} />
-                    <h4 className="text-sm font-semibold text-foreground">
+                    <h4 className="font-display text-[15.5px] font-medium text-foreground">
                       {t.order.itemsTitle(detail.items.length)}
                     </h4>
                   </div>
-                  <div className="inline-flex h-8 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+                  <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
                     <button
                       type="button"
                       onClick={() => setAddMode("single")}
-                      className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors ${
+                      className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 font-medium transition-all ${
                         addMode === "single"
-                          ? "bg-surface text-foreground shadow-2xs"
+                          ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                           : "text-muted hover:text-foreground"
                       }`}
                     >
@@ -810,9 +810,9 @@ export function OrderDetailPanel({
                     <button
                       type="button"
                       onClick={() => setAddMode("matrix")}
-                      className={`inline-flex h-full items-center gap-1.5 rounded-[5px] px-2.5 font-medium transition-colors ${
+                      className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 font-medium transition-all ${
                         addMode === "matrix"
-                          ? "bg-surface text-foreground shadow-2xs"
+                          ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                           : "text-muted hover:text-foreground"
                       }`}
                     >
@@ -824,9 +824,9 @@ export function OrderDetailPanel({
 
             {detail.items.length > 0 && (
               <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+                <table className="atelier-table-sm min-w-[820px]">
                   <thead>
-                    <tr className="border-b border-border bg-surface-subtle/60 text-muted">
+                    <tr className="border-b border-border bg-surface text-muted">
                       <th className="px-3 py-2 font-medium">{t.order.colProduct}</th>
                       <th className="px-3 py-2 font-medium">{t.order.colColorSize}</th>
                       <th className="px-3 py-2 text-right font-medium">{t.order.colQty}</th>

@@ -91,15 +91,15 @@ function parseReleaseLines(raw: string): { kind: "heading" | "bullet" | "text"; 
 function ThemePreview({ mode }: { mode: ThemeMode }) {
   if (mode === "light") {
     return (
-      <div className="mb-2 flex h-12 w-full overflow-hidden rounded-md border border-zinc-200 bg-white">
-        <div className="flex w-5 flex-col gap-1 border-r border-zinc-200 bg-zinc-50 p-1">
-          <div className="h-1 w-full rounded-full bg-zinc-300" />
-          <div className="h-1 w-2/3 rounded-full bg-zinc-200" />
-          <div className="h-1 w-2/3 rounded-full bg-zinc-200" />
+      <div className="mb-2 flex h-12 w-full overflow-hidden rounded-lg border border-[#ebe0dd] bg-[#fbf7f6]">
+        <div className="flex w-5 flex-col gap-1 border-r border-[#ebe0dd] bg-[#f6efed] p-1">
+          <div className="h-1 w-full rounded-full bg-[#c9b4b8]" />
+          <div className="h-1 w-2/3 rounded-full bg-[#dfd1d3]" />
+          <div className="h-1 w-2/3 rounded-full bg-[#dfd1d3]" />
         </div>
         <div className="flex flex-1 flex-col justify-center gap-1.5 px-2">
-          <div className="h-1.5 w-10 rounded-full bg-zinc-300" />
-          <div className="h-1.5 w-14 rounded-full bg-zinc-200" />
+          <div className="h-1.5 w-10 rounded-full bg-[#964050]/55" />
+          <div className="h-1.5 w-14 rounded-full bg-[#dfd1d3]" />
         </div>
       </div>
     );
@@ -107,15 +107,15 @@ function ThemePreview({ mode }: { mode: ThemeMode }) {
 
   if (mode === "dark") {
     return (
-      <div className="mb-2 flex h-12 w-full overflow-hidden rounded-md border border-zinc-800 bg-zinc-950">
-        <div className="flex w-5 flex-col gap-1 border-r border-zinc-800 bg-zinc-900 p-1">
-          <div className="h-1 w-full rounded-full bg-zinc-600" />
-          <div className="h-1 w-2/3 rounded-full bg-zinc-700" />
-          <div className="h-1 w-2/3 rounded-full bg-zinc-700" />
+      <div className="mb-2 flex h-12 w-full overflow-hidden rounded-lg border border-[#2f262c] bg-[#141013]">
+        <div className="flex w-5 flex-col gap-1 border-r border-[#2f262c] bg-[#110d10] p-1">
+          <div className="h-1 w-full rounded-full bg-[#6d5962]" />
+          <div className="h-1 w-2/3 rounded-full bg-[#3f3239]" />
+          <div className="h-1 w-2/3 rounded-full bg-[#3f3239]" />
         </div>
         <div className="flex flex-1 flex-col justify-center gap-1.5 px-2">
-          <div className="h-1.5 w-10 rounded-full bg-zinc-600" />
-          <div className="h-1.5 w-14 rounded-full bg-zinc-800" />
+          <div className="h-1.5 w-10 rounded-full bg-[#d47385]/70" />
+          <div className="h-1.5 w-14 rounded-full bg-[#3f3239]" />
         </div>
       </div>
     );
@@ -123,14 +123,14 @@ function ThemePreview({ mode }: { mode: ThemeMode }) {
 
   // Split 50/50 Light | Dark preview for System mode
   return (
-    <div className="mb-2 flex h-12 w-full overflow-hidden rounded-md border border-zinc-300 dark:border-zinc-700">
-      <div className="flex w-1/2 flex-col justify-center gap-1.5 border-r border-zinc-300 bg-white px-2 dark:border-zinc-700">
-        <div className="h-1.5 w-7 rounded-full bg-zinc-300" />
-        <div className="h-1.5 w-9 rounded-full bg-zinc-200" />
+    <div className="mb-2 flex h-12 w-full overflow-hidden rounded-lg border border-[#dccbc7] dark:border-[#3d3239]">
+      <div className="flex w-1/2 flex-col justify-center gap-1.5 border-r border-[#dccbc7] bg-[#fbf7f6] px-2 dark:border-[#3d3239]">
+        <div className="h-1.5 w-7 rounded-full bg-[#964050]/55" />
+        <div className="h-1.5 w-9 rounded-full bg-[#dfd1d3]" />
       </div>
-      <div className="flex w-1/2 flex-col justify-center gap-1.5 bg-zinc-950 px-2">
-        <div className="h-1.5 w-7 rounded-full bg-zinc-600" />
-        <div className="h-1.5 w-9 rounded-full bg-zinc-800" />
+      <div className="flex w-1/2 flex-col justify-center gap-1.5 bg-[#141013] px-2">
+        <div className="h-1.5 w-7 rounded-full bg-[#d47385]/70" />
+        <div className="h-1.5 w-9 rounded-full bg-[#3f3239]" />
       </div>
     </div>
   );
@@ -382,10 +382,10 @@ export function SettingsModal({
   ];
 
   const accents: { id: AccentTheme; label: string; swatch: string }[] = [
-    { id: "rose", label: lang === "en" ? "Rose" : "Hồng", swatch: "#9f3b49" },
+    { id: "rose", label: lang === "en" ? "Velvet Berry" : "Hồng nhung", swatch: "#964050" },
     { id: "wine", label: lang === "en" ? "Burgundy" : "Đỏ rượu", swatch: "#7f2940" },
     { id: "sage", label: lang === "en" ? "Sage" : "Xanh dịu", swatch: "#3d6b56" },
-    { id: "slate", label: lang === "en" ? "Monochrome" : "Đen trắng", swatch: "#18181b" },
+    { id: "slate", label: lang === "en" ? "Monochrome" : "Đen trắng", swatch: "#1f171a" },
   ];
 
   const surfacePresets: {
@@ -396,7 +396,7 @@ export function SettingsModal({
     darkBg: string;
     darkSubtle: string;
   }[] = [
-    { id: "default", label: "Zinc", lightBg: "#ffffff", lightSubtle: "#f4f4f5", darkBg: "#09090b", darkSubtle: "#18181b" },
+    { id: "default", label: lang === "en" ? "Warm Pearl" : "Ngọc trai", lightBg: "#fbf7f6", lightSubtle: "#f4ecea", darkBg: "#141013", darkSubtle: "#251e22" },
     { id: "blush", label: "Blush", lightBg: "#fdf8f9", lightSubtle: "#f7ecef", darkBg: "#130f12", darkSubtle: "#241c21" },
     { id: "cream", label: lang === "en" ? "Cream" : "Kem ấm", lightBg: "#faf6f0", lightSubtle: "#f3ece2", darkBg: "#141210", darkSubtle: "#25211d" },
     { id: "matcha", label: "Matcha", lightBg: "#f5f9f6", lightSubtle: "#e9f2ec", darkBg: "#0e1411", darkSubtle: "#1c2821" },
@@ -417,32 +417,32 @@ export function SettingsModal({
     {
       key: "accent",
       label: lang === "en" ? "Primary Accent" : "Màu chủ đạo",
-      fallback: activeColorMode === "dark" ? "#d16071" : "#9f3b49",
+      fallback: activeColorMode === "dark" ? "#d47385" : "#964050",
     },
     {
       key: "bg",
       label: lang === "en" ? "Main Background" : "Nền chính",
-      fallback: activeColorMode === "dark" ? "#09090b" : "#ffffff",
+      fallback: activeColorMode === "dark" ? "#141013" : "#fbf7f6",
     },
     {
       key: "surface",
       label: lang === "en" ? "Card / Table Surface" : "Nền thẻ / bảng",
-      fallback: activeColorMode === "dark" ? "#111113" : "#ffffff",
+      fallback: activeColorMode === "dark" ? "#1c161a" : "#ffffff",
     },
     {
       key: "surfaceSubtle",
       label: lang === "en" ? "Secondary / Subtle" : "Màu phụ (Secondary)",
-      fallback: activeColorMode === "dark" ? "#18181b" : "#f4f4f5",
+      fallback: activeColorMode === "dark" ? "#251e22" : "#f4ecea",
     },
     {
       key: "sidebar",
       label: lang === "en" ? "Sidebar" : "Thanh menu",
-      fallback: activeColorMode === "dark" ? "#0c0c0e" : "#fafafa",
+      fallback: activeColorMode === "dark" ? "#110d10" : "#f6efed",
     },
     {
       key: "border",
       label: lang === "en" ? "Border" : "Đường viền",
-      fallback: activeColorMode === "dark" ? "#27272a" : "#e4e4e7",
+      fallback: activeColorMode === "dark" ? "#2f262c" : "#ebe0dd",
     },
   ];
 
@@ -468,12 +468,13 @@ export function SettingsModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="animate-modal-in flex h-[min(640px,88vh)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl sm:flex-row"
+        style={{ boxShadow: "var(--shadow-modal)" }}
+        className="animate-modal-in flex h-[min(640px,88vh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border/90 bg-surface sm:flex-row"
       >
         {/* Left Navigation Rail */}
-        <aside className="flex shrink-0 flex-row items-center justify-between gap-1 border-b border-border bg-sidebar px-3 py-2.5 sm:w-48 sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:py-4">
+        <aside className="flex shrink-0 flex-row items-center justify-between gap-1 border-b border-border/80 bg-sidebar px-3 py-2.5 sm:w-48 sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:py-4">
           <div className="hidden px-2 pb-3 sm:block">
-            <h2 className="text-sm font-semibold text-foreground">
+            <h2 className="font-display text-[16px] font-medium text-foreground">
               {t.nav.settings}
             </h2>
           </div>
@@ -487,13 +488,13 @@ export function SettingsModal({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex h-9 items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors ${
+                  className={`flex h-9 items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-all ${
                     active
-                      ? "bg-surface-subtle font-medium text-foreground"
-                      : "text-subtle hover:bg-surface-hover hover:text-foreground"
+                      ? "bg-surface font-medium text-foreground shadow-2xs ring-1 ring-border/70"
+                      : "text-subtle hover:bg-surface-hover/80 hover:text-foreground"
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`} strokeWidth={1.75} />
                   <span className="truncate">{item.label}</span>
                 </button>
               );
@@ -533,8 +534,8 @@ export function SettingsModal({
 
         {/* Right Pane */}
         <div className="flex min-h-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center justify-between border-b border-border px-6">
-            <h3 className="text-sm font-semibold text-foreground">
+          <header className="flex h-13 shrink-0 items-center justify-between border-b border-border/80 px-6">
+            <h3 className="font-display text-[16px] font-medium text-foreground">
               {!workspaceConfigured && tab === "storage"
                 ? t.settings.firstTimeTitle
                 : activeTabMeta.label}
@@ -543,7 +544,7 @@ export function SettingsModal({
               type="button"
               onClick={onClose}
               aria-label={lang === "en" ? "Close settings" : "Đóng cài đặt"}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -758,7 +759,7 @@ export function SettingsModal({
                       {lang === "en" ? "Applies immediately." : "Đổi trực tiếp không cần khởi động lại."}
                     </p>
                   </div>
-                  <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5">
+                  <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5">
                     {languages.map((opt) => {
                       const active = lang === opt.value;
                       return (
@@ -766,9 +767,9 @@ export function SettingsModal({
                           key={opt.value}
                           type="button"
                           onClick={() => setLang(opt.value)}
-                          className={`inline-flex h-full items-center rounded-[5px] px-3 text-xs font-medium transition-colors ${
+                          className={`inline-flex h-full items-center rounded-lg px-3 text-xs font-medium transition-all ${
                             active
-                              ? "bg-surface text-foreground shadow-2xs"
+                              ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                               : "text-muted hover:text-foreground"
                           }`}
                         >
