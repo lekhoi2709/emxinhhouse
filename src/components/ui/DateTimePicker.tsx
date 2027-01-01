@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
@@ -55,7 +56,9 @@ export function DateTimePicker({
 }: DateTimePickerProps) {
   const { lang } = useI18n();
   const [open, setOpen] = useState(false);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const parsed = useMemo(() => parseIsoParts(value), [value]);
   const now = new Date();
@@ -73,23 +76,53 @@ export function DateTimePicker({
     }
   }, [parsed]);
 
+  const updatePosition = useCallback(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const popW = 264;
+    const popH = mode === "datetime" ? 316 : 292;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < popH + gap && rect.top > popH + gap;
+    const top = openUp
+      ? Math.max(8, rect.top - popH - gap)
+      : Math.min(window.innerHeight - popH - 8, rect.bottom + gap);
+    const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left));
+    setPopoverPos({ top, left });
+  }, [mode]);
+
   useEffect(() => {
     if (!open) return;
+    updatePosition();
     function onDocClick(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        rootRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
       }
     }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
     window.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
     return () => {
       window.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open]);
+  }, [open, updatePosition]);
 
   const calendarCells = useMemo(() => {
     const firstDayOfMonth = new Date(viewYear, viewMonth, 1);
@@ -206,113 +239,121 @@ export function DateTimePicker({
         )}
       </button>
 
-      {open && (
-        <div className="absolute left-0 z-50 mt-1.5 w-[264px] rounded-lg border border-border bg-surface p-3 shadow-xl">
-          {/* Month Header */}
-          <div className="mb-2 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={prevMonth}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
-              aria-label="Previous month"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
-            <span className="text-xs font-medium capitalize text-foreground">
-              {monthLabel}
-            </span>
-            <button
-              type="button"
-              onClick={nextMonth}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
-              aria-label="Next month"
-            >
-              <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
-          </div>
-
-          {/* Weekday Labels */}
-          <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-medium text-muted">
-            {weekHeaders.map((d) => (
-              <span key={d} className="py-1">
-                {d}
-              </span>
-            ))}
-          </div>
-
-          {/* Day Grid */}
-          <div className="grid grid-cols-7 gap-0.5 text-center text-xs tabular-nums">
-            {calendarCells.map((day, idx) => {
-              if (day == null) return <span key={idx} className="h-7" />;
-              const isSelected =
-                parsed?.year === viewYear &&
-                parsed?.month === viewMonth &&
-                parsed?.day === day;
-              const isToday =
-                todayY === viewYear && todayM === viewMonth && todayD === day;
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => emitDate(viewYear, viewMonth, day)}
-                  className={`inline-flex h-7 w-full items-center justify-center rounded-md text-xs transition-colors ${
-                    isSelected
-                      ? "btn-accent font-medium"
-                      : isToday
-                        ? "bg-surface-subtle font-semibold text-foreground hover:bg-surface-hover"
-                        : "text-subtle hover:bg-surface-hover hover:text-foreground"
-                  }`}
-                >
-                  {day}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Time input + Footer actions */}
-          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5">
-            {mode === "datetime" ? (
-              <div className="flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5 text-muted" strokeWidth={1.75} />
-                <input
-                  type="time"
-                  value={timeStr}
-                  onChange={(e) => handleTimeChange(e.target.value)}
-                  className="h-7 rounded-md border border-border-strong bg-surface px-1.5 font-mono text-xs text-foreground outline-none focus:border-accent"
-                />
-              </div>
-            ) : (
-              <span />
-            )}
-
-            <div className="flex items-center gap-1">
+      {open &&
+        popoverPos &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            style={{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="animate-modal-in fixed z-[75] w-[264px] rounded-lg border border-border bg-surface p-3 shadow-xl"
+          >
+            {/* Month Header */}
+            <div className="mb-2 flex items-center justify-between">
               <button
                 type="button"
-                onClick={selectNow}
-                className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                onClick={prevMonth}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
+                aria-label="Previous month"
               >
-                {mode === "date"
-                  ? lang === "en"
-                    ? "Today"
-                    : "Hôm nay"
-                  : lang === "en"
-                    ? "Now"
-                    : "Bây giờ"}
+                <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
-              {mode === "datetime" && (
+              <span className="text-xs font-medium capitalize text-foreground">
+                {monthLabel}
+              </span>
+              <button
+                type="button"
+                onClick={nextMonth}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
+                aria-label="Next month"
+              >
+                <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            {/* Weekday Labels */}
+            <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-medium text-muted">
+              {weekHeaders.map((d) => (
+                <span key={d} className="py-1">
+                  {d}
+                </span>
+              ))}
+            </div>
+
+            {/* Day Grid */}
+            <div className="grid grid-cols-7 gap-0.5 text-center text-xs tabular-nums">
+              {calendarCells.map((day, idx) => {
+                if (day == null) return <span key={idx} className="h-7" />;
+                const isSelected =
+                  parsed?.year === viewYear &&
+                  parsed?.month === viewMonth &&
+                  parsed?.day === day;
+                const isToday =
+                  todayY === viewYear && todayM === viewMonth && todayD === day;
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => emitDate(viewYear, viewMonth, day)}
+                    className={`inline-flex h-7 w-full items-center justify-center rounded-md text-xs transition-colors ${
+                      isSelected
+                        ? "btn-accent font-medium"
+                        : isToday
+                          ? "bg-surface-subtle font-semibold text-foreground hover:bg-surface-hover"
+                          : "text-subtle hover:bg-surface-hover hover:text-foreground"
+                    }`}
+                  >
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Time input + Footer actions */}
+            <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5">
+              {mode === "datetime" ? (
+                <div className="flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-muted" strokeWidth={1.75} />
+                  <input
+                    type="time"
+                    value={timeStr}
+                    onChange={(e) => handleTimeChange(e.target.value)}
+                    className="h-7 rounded-md border border-border-strong bg-surface px-1.5 font-mono text-xs text-foreground outline-none focus:border-accent"
+                  />
+                </div>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
-                  className="btn-accent inline-flex h-7 items-center rounded-md px-2 text-[11px] font-medium"
+                  onClick={selectNow}
+                  className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
                 >
-                  {lang === "en" ? "Done" : "Xong"}
+                  {mode === "date"
+                    ? lang === "en"
+                      ? "Today"
+                      : "Hôm nay"
+                    : lang === "en"
+                      ? "Now"
+                      : "Bây giờ"}
                 </button>
-              )}
+                {mode === "datetime" && (
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="btn-accent inline-flex h-7 items-center rounded-md px-2 text-[11px] font-medium"
+                  >
+                    {lang === "en" ? "Done" : "Xong"}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

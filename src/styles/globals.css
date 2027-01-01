@@ -260,6 +260,50 @@ html.dark[data-accent="slate"] {
     background-color: var(--surface);
     color: var(--fg);
   }
+
+  /* Sleek minimal scrollbars across macOS WebKit & Windows WebView2 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 32%, transparent) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--muted) 28%, transparent);
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    background-clip: content-box;
+    transition: background-color 150ms ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted) 55%, transparent);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  /* Consistent subtle breathing room (6px) between stacked field labels & controls */
+  label.space-y-1,
+  label.space-y-0\.5 {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  label.space-y-1 > :not(:first-child),
+  label.space-y-0\.5 > :not(:first-child) {
+    margin-top: 0 !important;
+  }
 }
 
 .tabular-nums {
@@ -313,9 +357,13 @@ html[data-density="compact"] table td {
   background-color: var(--accent);
   color: var(--accent-fg);
   border: 1px solid transparent;
+  transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
 }
-.btn-accent:hover {
+.btn-accent:hover:not(:disabled) {
   background-color: var(--accent-hover);
+}
+.btn-accent:active:not(:disabled) {
+  transform: scale(0.985);
 }
 .text-accent {
   color: var(--accent-text);
@@ -325,4 +373,75 @@ html[data-density="compact"] table td {
 }
 .border-accent-soft {
   border-color: var(--accent-border);
+}
+
+/* Refined UI Motion (modals, drawers, view transitions) */
+@keyframes emx-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes emx-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes emx-view-in {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-backdrop-in {
+  animation: emx-fade-in 110ms ease-out backwards;
+}
+
+.animate-modal-in {
+  will-change: transform, opacity;
+  animation: emx-modal-in 135ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes emx-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-view-in {
+  animation: emx-view-in 105ms ease-out backwards;
+}
+
+.animate-toast-in {
+  will-change: transform, opacity;
+  animation: emx-toast-in 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-backdrop-in,
+  .animate-modal-in,
+  .animate-view-in,
+  .animate-toast-in {
+    animation: none !important;
+  }
+  .btn-accent:active:not(:disabled) {
+    transform: none !important;
+  }
 }

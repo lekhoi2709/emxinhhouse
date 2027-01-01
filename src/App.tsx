@@ -1,10 +1,4 @@
-import { useEffect, useState } from "react";
-import { CommandPalette } from "@/components/ui/CommandPalette";
-import {
-  CoachMarks,
-  ONBOARDING_STORAGE_KEY,
-} from "@/components/ui/CoachMarks";
-import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
+import { Suspense, lazy, startTransition, useEffect, useRef, useState } from "react";
 import {
   NavSection,
   SIDEBAR_DEFAULT_WIDTH,
@@ -14,20 +8,55 @@ import {
   WORKSPACE_DEFAULT_SECTION,
   WorkspaceId,
 } from "@/components/ui/Sidebar";
-import { BatchesView } from "@/features/batches/BatchesView";
-import { CalculatorView } from "@/features/calculator/CalculatorView";
-import { CashflowView } from "@/features/cashflow/CashflowView";
-import { CustomersView } from "@/features/customers/CustomersView";
+import { clearImageDataUrlCache } from "@/features/attachments/api";
 import { DashboardView } from "@/features/dashboard/DashboardView";
-import { ImportsView } from "@/features/imports/ImportsView";
-import { InventoryView } from "@/features/inventory/InventoryView";
-import { ProductsView } from "@/features/products/ProductsView";
-import { PromotionsView } from "@/features/promotions/PromotionsView";
-import { SalesView } from "@/features/sales/SalesView";
-import { SettingsModal } from "@/features/settings/SettingsModal";
 import { getWorkspaceStatus } from "@/features/settings/api";
 import { useI18n } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
+import { clearViewCache } from "@/lib/viewCache";
+
+const ONBOARDING_STORAGE_KEY = "emxinhhouse-onboarding-done";
+
+// Code-split secondary views & modals to keep initial startup bundle small and fast
+const BatchesView = lazy(() =>
+  import("@/features/batches/BatchesView").then((m) => ({ default: m.BatchesView }))
+);
+const ProductsView = lazy(() =>
+  import("@/features/products/ProductsView").then((m) => ({ default: m.ProductsView }))
+);
+const InventoryView = lazy(() =>
+  import("@/features/inventory/InventoryView").then((m) => ({ default: m.InventoryView }))
+);
+const SalesView = lazy(() =>
+  import("@/features/sales/SalesView").then((m) => ({ default: m.SalesView }))
+);
+const ImportsView = lazy(() =>
+  import("@/features/imports/ImportsView").then((m) => ({ default: m.ImportsView }))
+);
+const CashflowView = lazy(() =>
+  import("@/features/cashflow/CashflowView").then((m) => ({ default: m.CashflowView }))
+);
+const CalculatorView = lazy(() =>
+  import("@/features/calculator/CalculatorView").then((m) => ({ default: m.CalculatorView }))
+);
+const CustomersView = lazy(() =>
+  import("@/features/customers/CustomersView").then((m) => ({ default: m.CustomersView }))
+);
+const PromotionsView = lazy(() =>
+  import("@/features/promotions/PromotionsView").then((m) => ({ default: m.PromotionsView }))
+);
+const SettingsModal = lazy(() =>
+  import("@/features/settings/SettingsModal").then((m) => ({ default: m.SettingsModal }))
+);
+const CoachMarks = lazy(() =>
+  import("@/components/ui/CoachMarks").then((m) => ({ default: m.CoachMarks }))
+);
+const CommandPalette = lazy(() =>
+  import("@/components/ui/CommandPalette").then((m) => ({ default: m.CommandPalette }))
+);
+const ShortcutsModal = lazy(() =>
+  import("@/components/ui/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal }))
+);
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -67,9 +96,9 @@ function loadSidebarWidth(): number {
 }
 
 const WORKSPACE_SECTIONS: Record<WorkspaceId, NavSection[]> = {
-  warehouse: ["dashboard", "batches", "inventory", "sales", "imports", "calculator"],
-  catalog: ["products", "promotions", "customers", "calculator"],
-  finance: ["dashboard", "cashflow", "sales", "customers", "promotions", "calculator"],
+  warehouse: ["dashboard", "batches", "inventory", "sales", "imports"],
+  catalog: ["products", "promotions", "customers"],
+  finance: ["cashflow", "calculator"],
 };
 
 export default function App() {
@@ -89,6 +118,18 @@ export default function App() {
     loadSidebarCollapsed
   );
   const [sidebarWidth, setSidebarWidth] = useState<number>(loadSidebarWidth);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  function switchSection(nextSection: NavSection, nextWs?: WorkspaceId) {
+    startTransition(() => {
+      if (nextWs) {
+        setWorkspace(nextWs);
+        window.localStorage.setItem(WORKSPACE_STORAGE_KEY, nextWs);
+      }
+      setSection(nextSection);
+    });
+    mainRef.current?.scrollTo({ top: 0 });
+  }
 
   function handleToggleSidebar(next?: boolean) {
     setSidebarCollapsed((prev) => {
@@ -104,17 +145,11 @@ export default function App() {
   }
 
   function handleSelectWorkspace(nextWs: WorkspaceId) {
-    setWorkspace(nextWs);
-    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, nextWs);
-    setSection(WORKSPACE_DEFAULT_SECTION[nextWs]);
+    switchSection(WORKSPACE_DEFAULT_SECTION[nextWs], nextWs);
   }
 
   function handleNavigate(nextSection: NavSection, nextWs?: WorkspaceId) {
-    if (nextWs) {
-      setWorkspace(nextWs);
-      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, nextWs);
-    }
-    setSection(nextSection);
+    switchSection(nextSection, nextWs);
   }
 
   async function checkWorkspace() {
@@ -192,7 +227,7 @@ export default function App() {
         const activeList = WORKSPACE_SECTIONS[workspace];
         if (idx >= 0 && idx < activeList.length && workspaceReady) {
           e.preventDefault();
-          setSection(activeList[idx]);
+          switchSection(activeList[idx]);
           return;
         }
       }
@@ -273,7 +308,7 @@ export default function App() {
         workspace={workspace}
         onSelectWorkspace={handleSelectWorkspace}
         active={section}
-        onSelect={setSection}
+        onSelect={(s) => switchSection(s)}
         workspaceConfigured={workspaceReady}
         settingsOpen={settingsOpen}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -284,50 +319,67 @@ export default function App() {
         onWidthChange={handleSidebarWidthChange}
       />
       <main
+        ref={mainRef}
         data-tour="main-workspace"
-        className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-7 py-6"
+        className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5"
       >
-        {renderContent()}
+        <Suspense fallback={<div className="py-10 text-xs text-muted">{t.app.loadingWorkspace}</div>}>
+          <div key={section} className="animate-view-in">
+            {renderContent()}
+          </div>
+        </Suspense>
       </main>
 
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        workspaceConfigured={workspaceReady}
-        onWorkspaceReady={() => {
-          setWorkspaceReady(true);
-          setSettingsOpen(false);
-          if (window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "1") {
-            setOnboardingOpen(true);
-          }
-        }}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        onOpenOnboarding={() => setOnboardingOpen(true)}
-      />
+      <Suspense fallback={null}>
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            workspaceConfigured={workspaceReady}
+            onWorkspaceReady={() => {
+              clearViewCache();
+              clearImageDataUrlCache();
+              setWorkspaceReady(true);
+              setSettingsOpen(false);
+              if (window.localStorage.getItem(ONBOARDING_STORAGE_KEY) !== "1") {
+                setOnboardingOpen(true);
+              }
+            }}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+          />
+        )}
 
-      <CoachMarks
-        open={onboardingOpen}
-        onClose={() => setOnboardingOpen(false)}
-      />
+        {onboardingOpen && (
+          <CoachMarks
+            open={onboardingOpen}
+            onClose={() => setOnboardingOpen(false)}
+          />
+        )}
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        workspaceReady={workspaceReady}
-        onNavigate={handleNavigate}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenOnboarding={() => setOnboardingOpen(true)}
-        themeMode={mode}
-        onThemeChange={setMode}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        sidebarCollapsed={sidebarCollapsed}
-        onToggleSidebar={() => handleToggleSidebar()}
-      />
+        {paletteOpen && (
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            workspaceReady={workspaceReady}
+            onNavigate={handleNavigate}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+            themeMode={mode}
+            onThemeChange={setMode}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => handleToggleSidebar()}
+          />
+        )}
 
-      <ShortcutsModal
-        open={shortcutsOpen}
-        onClose={() => setShortcutsOpen(false)}
-      />
+        {shortcutsOpen && (
+          <ShortcutsModal
+            open={shortcutsOpen}
+            onClose={() => setShortcutsOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

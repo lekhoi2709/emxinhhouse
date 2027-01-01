@@ -31,6 +31,7 @@ export interface UserPreferences {
   presetColors: string[];
   hiddenColumns: Record<string, string[]>;
   includePrereleaseUpdates: boolean;
+  invoiceFooterNote: string;
 }
 
 const STORAGE_KEY = "emxinhhouse-prefs-v1";
@@ -47,6 +48,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   presetColors: ["Trắng", "Đen", "Hồng", "Đỏ", "Vàng", "Xanh Navy", "Xám", "Nâu"],
   hiddenColumns: {},
   includePrereleaseUpdates: true,
+  invoiceFooterNote: "Đổi size trong 3 ngày · Cảm ơn bạn đã ủng hộ emxinh.house",
 };
 
 function parseHexRgb(hex: string): [number, number, number] | null {

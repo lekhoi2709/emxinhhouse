@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -12,9 +13,14 @@ import { TableColumnSpec, TableLayoutController } from "@/lib/tableLayout";
 interface TableLayoutPickerProps {
   layout: TableLayoutController;
   label?: string;
+  uiSize?: "default" | "sm";
 }
 
-export function TableLayoutPicker({ layout, label }: TableLayoutPickerProps) {
+export function TableLayoutPicker({
+  layout,
+  label,
+  uiSize = "sm",
+}: TableLayoutPickerProps) {
   const { lang } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -31,13 +37,14 @@ export function TableLayoutPicker({ layout, label }: TableLayoutPickerProps) {
   }, [open]);
 
   const btnText = label ?? (lang === "en" ? "Columns" : "Tuỳ chỉnh cột");
+  const heightCls = uiSize === "default" ? "h-9 px-3" : "h-8 px-2.5";
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+        className={`inline-flex ${heightCls} items-center gap-1.5 rounded-md border border-border-strong bg-surface text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground`}
       >
         <Columns3 className="h-3.5 w-3.5" strokeWidth={1.75} />
         <span>{btnText}</span>
@@ -156,12 +163,32 @@ export function TableColGroup({
   );
 }
 
+export interface SortState {
+  key: string;
+  dir: "asc" | "desc";
+}
+
+export function useTableSort(initial: SortState | null = null) {
+  const [sort, setSort] = useState<SortState | null>(initial);
+  const toggleSort = (key: string) => {
+    setSort((prev) => {
+      if (!prev || prev.key !== key) return { key, dir: "asc" };
+      if (prev.dir === "asc") return { key, dir: "desc" };
+      return null;
+    });
+  };
+  return { sort, toggleSort, setSort };
+}
+
 interface ResizableThProps {
   column: TableColumnSpec;
   layout: TableLayoutController;
   draggingKey: string | null;
   onDragKeyChange: (key: string | null) => void;
   className?: string;
+  sortable?: boolean;
+  sort?: SortState | null;
+  onSort?: (key: string) => void;
 }
 
 export function ResizableTh({
@@ -170,12 +197,17 @@ export function ResizableTh({
   draggingKey,
   onDragKeyChange,
   className = "px-4 py-2.5",
+  sortable = false,
+  sort = null,
+  onSort,
 }: ResizableThProps) {
   const { lang } = useI18n();
+  const thRef = useRef<HTMLTableCellElement | null>(null);
   const [resizing, setResizing] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
+  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
 
   const width = layout.widths[column.key] ?? column.defaultWidth;
+  const isSelfDragging = draggingKey === column.key;
   const alignClass =
     column.align === "right"
       ? "text-right"
@@ -208,80 +240,176 @@ export function ResizableTh({
     window.addEventListener("pointerup", onUp);
   }
 
-  return (
-    <th
-      draggable={!resizing}
-      onDragStart={(e) => {
-        if (resizing) {
-          e.preventDefault();
-          return;
-        }
-        onDragKeyChange(column.key);
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", column.key);
-      }}
-      onDragOver={(e) => {
-        if (!draggingKey || draggingKey === column.key) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragOver(false);
-        const source = draggingKey || e.dataTransfer.getData("text/plain");
-        if (source && source !== column.key) {
-          layout.reorderColumn(source, column.key);
-        }
-        onDragKeyChange(null);
-      }}
-      onDragEnd={() => {
-        setDragOver(false);
-        onDragKeyChange(null);
-      }}
-      className={`group/th relative select-none whitespace-nowrap font-medium ${alignClass} ${className} ${
-        dragOver
-          ? "bg-accent-soft ring-1 ring-inset ring-[var(--accent-border)]"
-          : ""
-      }`}
-    >
-      <span
-        className={`inline-flex max-w-full cursor-grab items-center gap-1 active:cursor-grabbing ${
-          column.align === "right" ? "flex-row-reverse" : ""
-        }`}
-      >
-        <GripVertical
-          className="h-3 w-3 shrink-0 text-muted opacity-0 transition-opacity group-hover/th:opacity-100"
-          strokeWidth={1.75}
-        />
-        <span className="truncate">{column.label}</span>
-      </span>
+  function handleReorderPointerDown(e: React.PointerEvent<HTMLTableCellElement>) {
+    if (e.button !== 0 || resizing) return;
+    // Ignore if initiated on resize handle
+    if ((e.target as HTMLElement).closest("[data-resize-handle]")) return;
 
-      {/* Column width resize handle */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        title={
-          lang === "en"
-            ? "Drag to resize · Double-click to reset"
-            : "Kéo để chỉnh độ rộng · Nhấp đúp để đặt lại"
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const rowEl = thRef.current?.closest("tr");
+    let started = false;
+    let currentTarget: string | null = null;
+    let highlightedEl: HTMLElement | null = null;
+
+    function clearHighlight() {
+      if (highlightedEl) {
+        highlightedEl.removeAttribute("data-col-drop");
+        highlightedEl = null;
+      }
+    }
+
+    function onMove(ev: PointerEvent) {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!started) {
+        if (Math.hypot(dx, dy) < 6) return;
+        started = true;
+        onDragKeyChange(column.key);
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+      }
+
+      setGhostPos({ x: ev.clientX, y: ev.clientY });
+
+      if (!rowEl) return;
+      const cells = Array.from(
+        rowEl.querySelectorAll<HTMLElement>("th[data-col-key]")
+      );
+      let foundKey: string | null = null;
+      let foundEl: HTMLElement | null = null;
+      for (const cell of cells) {
+        const rect = cell.getBoundingClientRect();
+        if (ev.clientX >= rect.left && ev.clientX <= rect.right) {
+          const key = cell.getAttribute("data-col-key");
+          if (key && key !== column.key) {
+            foundKey = key;
+            foundEl = cell;
+          }
+          break;
         }
-        onPointerDown={handleResizeStart}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          layout.resetWidth(column.key);
-        }}
-        className="absolute bottom-0 right-0 top-0 z-10 flex w-2.5 translate-x-1/2 cursor-col-resize items-center justify-center"
+      }
+
+      if (foundEl !== highlightedEl) {
+        clearHighlight();
+        if (foundEl) {
+          const fromIdx = layout.visibleColumns.findIndex(
+            (c) => c.key === column.key
+          );
+          const toIdx = layout.visibleColumns.findIndex(
+            (c) => c.key === foundKey
+          );
+          foundEl.setAttribute(
+            "data-col-drop",
+            toIdx > fromIdx ? "right" : "left"
+          );
+          highlightedEl = foundEl;
+        }
+      }
+      currentTarget = foundKey;
+    }
+
+    function onUp() {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      clearHighlight();
+      setGhostPos(null);
+      if (started) {
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        if (currentTarget && currentTarget !== column.key) {
+          layout.reorderColumn(column.key, currentTarget);
+        }
+        onDragKeyChange(null);
+      } else if (sortable && onSort) {
+        onSort(column.key);
+      }
+    }
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  const activeDir = sort && sort.key === column.key ? sort.dir : null;
+
+  return (
+    <>
+      <th
+        ref={thRef}
+        data-col-key={column.key}
+        onPointerDown={handleReorderPointerDown}
+        aria-sort={
+          activeDir === "asc"
+            ? "ascending"
+            : activeDir === "desc"
+              ? "descending"
+              : undefined
+        }
+        className={`group/th relative select-none whitespace-nowrap font-medium transition-colors ${alignClass} ${className} ${
+          isSelfDragging ? "opacity-45" : ""
+        } ${
+          sortable ? "hover:text-foreground" : ""
+        } data-[col-drop=left]:bg-accent-soft data-[col-drop=left]:shadow-[inset_2px_0_0_var(--accent)] data-[col-drop=right]:bg-accent-soft data-[col-drop=right]:shadow-[inset_-2px_0_0_var(--accent)]`}
       >
         <span
-          className={`h-4/6 w-[2px] rounded-full transition-colors ${
-            resizing
-              ? "bg-[var(--accent)]"
-              : "bg-transparent group-hover/th:bg-border-strong"
-          }`}
-        />
-      </div>
-    </th>
+          className={`inline-flex max-w-full items-center gap-1 ${
+            sortable ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
+          } ${column.align === "right" ? "flex-row-reverse" : ""}`}
+        >
+          <GripVertical
+            className="h-3 w-3 shrink-0 text-muted opacity-0 transition-opacity group-hover/th:opacity-100"
+            strokeWidth={1.75}
+          />
+          <span className="truncate">{column.label}</span>
+          {sortable && activeDir === "asc" && (
+            <ArrowUp className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} />
+          )}
+          {sortable && activeDir === "desc" && (
+            <ArrowDown className="h-3 w-3 shrink-0 text-accent" strokeWidth={2} />
+          )}
+        </span>
+
+        {/* Column width resize handle */}
+        <div
+          data-resize-handle="true"
+          role="separator"
+          aria-orientation="vertical"
+          title={
+            lang === "en"
+              ? "Drag to resize · Double-click to reset"
+              : "Kéo để chỉnh độ rộng · Nhấp đúp để đặt lại"
+          }
+          onPointerDown={handleResizeStart}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            layout.resetWidth(column.key);
+          }}
+          className="absolute bottom-0 right-0 top-0 z-10 flex w-3 translate-x-1/2 cursor-col-resize items-center justify-center"
+        >
+          <span
+            className={`h-4/6 w-[2px] rounded-full transition-colors ${
+              resizing
+                ? "bg-[var(--accent)]"
+                : "bg-transparent group-hover/th:bg-border-strong"
+            }`}
+          />
+        </div>
+      </th>
+
+      {ghostPos &&
+        createPortal(
+          <div
+            style={{
+              left: `${ghostPos.x + 12}px`,
+              top: `${ghostPos.y - 14}px`,
+            }}
+            className="pointer-events-none fixed z-[90] inline-flex items-center gap-1.5 rounded-md border border-accent-soft bg-surface px-2.5 py-1 text-xs font-medium text-foreground shadow-lg"
+          >
+            <GripVertical className="h-3 w-3 text-accent" strokeWidth={1.75} />
+            <span>{column.label}</span>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }

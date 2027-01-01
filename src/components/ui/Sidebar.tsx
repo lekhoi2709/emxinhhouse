@@ -36,7 +36,7 @@ export type NavSection =
 export const WORKSPACE_DEFAULT_SECTION: Record<WorkspaceId, NavSection> = {
   warehouse: "dashboard",
   catalog: "products",
-  finance: "dashboard",
+  finance: "cashflow",
 };
 
 export const SIDEBAR_DEFAULT_WIDTH = 244;
@@ -202,12 +202,6 @@ export function Sidebar({
         shortcut: "⌘5",
         icon: <FileSpreadsheet className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
-      {
-        id: "calculator",
-        label: lang === "en" ? "Calculator" : "Máy tính",
-        shortcut: "⌘6",
-        icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
-      },
     ],
     catalog: [
       {
@@ -228,48 +222,18 @@ export function Sidebar({
         shortcut: "⌘3",
         icon: <Users className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
-      {
-        id: "calculator",
-        label: lang === "en" ? "Pricing Calculator" : "Tính giá bán",
-        shortcut: "⌘4",
-        icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
-      },
     ],
     finance: [
       {
-        id: "dashboard",
-        label: lang === "en" ? "Overview" : "Tổng quan",
-        shortcut: "⌘1",
-        icon: <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
-      },
-      {
         id: "cashflow",
         label: lang === "en" ? "Cashflow Ledger" : "Sổ thu chi",
-        shortcut: "⌘2",
+        shortcut: "⌘1",
         icon: <Wallet className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
       {
-        id: "sales",
-        label: lang === "en" ? "Retail Sales" : "Doanh thu bán lẻ",
-        shortcut: "⌘3",
-        icon: <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
-      },
-      {
-        id: "customers",
-        label: lang === "en" ? "Customers" : "Khách hàng",
-        shortcut: "⌘4",
-        icon: <Users className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
-      },
-      {
-        id: "promotions",
-        label: lang === "en" ? "Promotions" : "Khuyến mãi",
-        shortcut: "⌘5",
-        icon: <Percent className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
-      },
-      {
         id: "calculator",
-        label: lang === "en" ? "Calculator" : "Máy tính",
-        shortcut: "⌘6",
+        label: lang === "en" ? "Calculator & Formulas" : "Máy tính & Công thức",
+        shortcut: "⌘2",
         icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
     ],
@@ -365,6 +329,11 @@ export function Sidebar({
         className="min-h-0 flex-1 space-y-0.5 overflow-y-auto"
         aria-label={t.nav.ariaLabel}
       >
+        {!collapsed && (
+          <p className="px-2.5 pb-1.5 text-[11px] font-medium text-muted">
+            {currentWs.title}
+          </p>
+        )}
         {navItems.map((item) => {
           const isActive = active === item.id;
           const disabled = !workspaceConfigured;
@@ -376,7 +345,7 @@ export function Sidebar({
               disabled={disabled}
               title={collapsed ? `${item.label} (${item.shortcut})` : undefined}
               aria-label={item.label}
-              className={`group flex h-9 w-full items-center rounded-md text-left text-[13px] transition-colors ${
+              className={`group relative flex h-9 w-full items-center rounded-md text-left text-[13px] transition-colors ${
                 collapsed ? "justify-center px-0" : "justify-between px-2.5"
               } ${
                 isActive
@@ -384,6 +353,12 @@ export function Sidebar({
                   : "font-normal text-subtle hover:bg-surface-hover hover:text-foreground"
               } disabled:cursor-not-allowed disabled:opacity-45`}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r-full bg-[var(--accent)]"
+                />
+              )}
               <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}>
                 <span className={isActive ? "text-accent" : "text-current opacity-80"}>
                   {item.icon}

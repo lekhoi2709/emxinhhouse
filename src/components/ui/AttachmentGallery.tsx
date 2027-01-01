@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FileText, ImagePlus, Trash2, X, ZoomIn } from "lucide-react";
 import {
   AttachmentEntityType,
   AttachmentRecord,
   deleteAttachment,
-  fileToDataUrl,
   listAttachments,
+  prepareAttachmentDataUrl,
   readAttachmentDataUrl,
   uploadAttachment,
 } from "@/features/attachments/api";
@@ -70,13 +71,13 @@ export function AttachmentGallery({
     setError(null);
     try {
       for (const file of Array.from(files)) {
-        const dataUrl = await fileToDataUrl(file);
+        const prepared = await prepareAttachmentDataUrl(file);
         await uploadAttachment({
           entity_type: entityType,
           entity_id: entityId,
-          original_name: file.name,
-          mime_type: file.type || "image/jpeg",
-          base64_data: dataUrl,
+          original_name: prepared.fileName,
+          mime_type: prepared.mimeType,
+          base64_data: prepared.dataUrl,
         });
       }
       await load();
@@ -194,33 +195,35 @@ export function AttachmentGallery({
         </div>
       )}
 
-      {lightbox && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6 backdrop-blur-[2px]"
-          onMouseDown={() => setLightbox(null)}
-        >
+      {lightbox &&
+        createPortal(
           <div
-            className="relative max-h-[88vh] max-w-4xl overflow-hidden rounded-xl border border-border bg-surface p-2 shadow-2xl"
-            onMouseDown={(e) => e.stopPropagation()}
+            className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
+            onMouseDown={() => setLightbox(null)}
           >
-            <div className="mb-2 flex items-center justify-between gap-4 px-2 pt-1 text-xs text-subtle">
-              <span className="truncate">{lightbox.name}</span>
-              <button
-                type="button"
-                onClick={() => setLightbox(null)}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
-              >
-                <X className="h-4 w-4" strokeWidth={1.75} />
-              </button>
+            <div
+              className="animate-modal-in relative max-h-[88vh] max-w-4xl overflow-hidden rounded-xl border border-border bg-surface p-2 shadow-2xl"
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <div className="mb-2 flex items-center justify-between gap-4 px-2 pt-1 text-xs text-subtle">
+                <span className="truncate">{lightbox.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setLightbox(null)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              </div>
+              <img
+                src={lightbox.url}
+                alt={lightbox.name}
+                className="max-h-[78vh] w-auto rounded-lg object-contain"
+              />
             </div>
-            <img
-              src={lightbox.url}
-              alt={lightbox.name}
-              className="max-h-[78vh] w-auto rounded-lg object-contain"
-            />
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
