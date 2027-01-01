@@ -966,6 +966,14 @@ pub async fn commit_xlsx_import(
                     }
                 };
 
+                crate::modules::products::merge_product_catalog_options_conn(
+                    &mut *tx,
+                    product_id,
+                    color,
+                    size,
+                )
+                .await?;
+
                 let item_status = if status == "cancelled" {
                     "cancelled"
                 } else {

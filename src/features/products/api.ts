@@ -5,6 +5,8 @@ export interface Product {
   name: string;
   category: string | null;
   description: string | null;
+  available_colors: string | null;
+  available_sizes: string | null;
   cover_image_path: string | null;
   created_at: string;
   updated_at: string;
@@ -34,6 +36,8 @@ export interface CreateProductInput {
   name: string;
   category?: string | null;
   description?: string | null;
+  available_colors?: string | null;
+  available_sizes?: string | null;
 }
 
 export interface CreateVariantInput {
@@ -58,6 +62,26 @@ export const listProducts = (search?: string) =>
 
 export const createProduct = (input: CreateProductInput) =>
   invokeCommand<Product>("create_product", { input });
+
+export interface MergeProductsResult {
+  target_product_id: number;
+  variants_moved: number;
+  variants_merged: number;
+  attachments_moved: number;
+  stock_transferred: number;
+}
+
+export const updateProduct = (id: number, input: CreateProductInput) =>
+  invokeCommand<Product>("update_product", { id, input });
+
+export const mergeProducts = (
+  sourceProductId: number,
+  targetProductId: number
+) =>
+  invokeCommand<MergeProductsResult>("merge_products", {
+    sourceProductId,
+    targetProductId,
+  });
 
 export const createVariant = (input: CreateVariantInput) =>
   invokeCommand<ProductVariant>("create_variant", { input });

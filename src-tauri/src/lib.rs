@@ -24,8 +24,8 @@ use crate::modules::imports::{
 };
 use crate::modules::inventory::{self, AdjustStockInput, InventoryResponse, StockMovementView};
 use crate::modules::products::{
-    self, BulkUpdateSalePriceInput, CreateProductInput, CreateVariantInput, Product,
-    ProductVariant, ProductWithVariants, UpdateVariantInput,
+    self, BulkUpdateSalePriceInput, CreateProductInput, CreateVariantInput, MergeProductsResult,
+    Product, ProductVariant, ProductWithVariants, UpdateVariantInput,
 };
 use crate::modules::promotions::{self, Promotion, SavePromotionInput};
 use crate::modules::purchase_orders::{
@@ -300,6 +300,26 @@ async fn create_product(
 ) -> Result<Product, AppError> {
     let pool = active_pool(&state).await?;
     products::create_product(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_product(
+    id: i64,
+    input: CreateProductInput,
+    state: State<'_, AppState>,
+) -> Result<Product, AppError> {
+    let pool = active_pool(&state).await?;
+    products::update_product(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn merge_products(
+    source_product_id: i64,
+    target_product_id: i64,
+    state: State<'_, AppState>,
+) -> Result<MergeProductsResult, AppError> {
+    let pool = active_pool(&state).await?;
+    products::merge_products(&pool, source_product_id, target_product_id).await
 }
 
 #[tauri::command]
@@ -760,6 +780,16 @@ async fn delete_attachment(
     attachments::delete_attachment(&pool, &layout, attachment_id).await
 }
 
+#[tauri::command]
+async fn update_attachment_color(
+    attachment_id: i64,
+    variant_color: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<AttachmentRecord, AppError> {
+    let pool = active_pool(&state).await?;
+    attachments::update_attachment_color(&pool, attachment_id, variant_color).await
+}
+
 // --- Customers ---
 
 #[tauri::command]
@@ -927,6 +957,8 @@ pub fn run() {
             // Products & SKU variants
             list_products,
             create_product,
+            update_product,
+            merge_products,
             create_variant,
             update_variant,
             bulk_update_variant_prices,
@@ -977,6 +1009,7 @@ pub fn run() {
             read_attachment_data_url,
             read_relative_image_data_url,
             delete_attachment,
+            update_attachment_color,
             // Customers
             list_customers,
             create_customer,

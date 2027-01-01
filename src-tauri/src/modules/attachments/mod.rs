@@ -23,6 +23,7 @@ pub struct AttachmentRecord {
     pub original_name: String,
     pub mime_type: Option<String>,
     pub size_bytes: Option<i64>,
+    pub variant_color: Option<String>,
     pub created_at: String,
 }
 
@@ -33,6 +34,7 @@ pub struct UploadAttachmentInput {
     pub original_name: String,
     pub mime_type: Option<String>,
     pub base64_data: String,
+    pub variant_color: Option<String>,
 }
 
 fn validate_entity_type(entity_type: &str) -> Result<String, AppError> {
@@ -169,7 +171,7 @@ pub async fn list_attachments(
     let etype = validate_entity_type(entity_type)?;
     let rows = sqlx::query_as::<_, AttachmentRecord>(
         r#"
-        SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, created_at
+        SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, variant_color, created_at
         FROM attachments
         WHERE entity_type = ? AND entity_id = ?
         ORDER BY id DESC
@@ -219,10 +221,16 @@ pub async fn upload_attachment(
         .filter(|s| !s.is_empty())
         .unwrap_or("application/octet-stream");
 
+    let variant_color = input
+        .variant_color
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
     let id = sqlx::query_scalar::<_, i64>(
         r#"
-        INSERT INTO attachments (entity_type, entity_id, relative_path, original_name, mime_type, size_bytes)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO attachments (entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, variant_color)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         RETURNING id
         "#,
     )
@@ -232,6 +240,7 @@ pub async fn upload_attachment(
     .bind(input.original_name.trim())
     .bind(mime)
     .bind(bytes.len() as i64)
+    .bind(variant_color)
     .fetch_one(pool)
     .await?;
 
@@ -247,9 +256,41 @@ pub async fn upload_attachment(
     }
 
     sqlx::query_as::<_, AttachmentRecord>(
-        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, created_at FROM attachments WHERE id = ?",
+        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, variant_color, created_at FROM attachments WHERE id = ?",
     )
     .bind(id)
+    .fetch_one(pool)
+    .await
+    .map_err(Into::into)
+}
+
+pub async fn update_attachment_color(
+    pool: &SqlitePool,
+    attachment_id: i64,
+    variant_color: Option<String>,
+) -> Result<AttachmentRecord, AppError> {
+    let norm = variant_color
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let res = sqlx::query("UPDATE attachments SET variant_color = ? WHERE id = ?")
+        .bind(norm)
+        .bind(attachment_id)
+        .execute(pool)
+        .await?;
+
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound(format!(
+            "Không tìm thấy tệp đính kèm #{attachment_id}"
+        )));
+    }
+
+    sqlx::query_as::<_, AttachmentRecord>(
+        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, variant_color, created_at FROM attachments WHERE id = ?",
+    )
+    .bind(attachment_id)
     .fetch_one(pool)
     .await
     .map_err(Into::into)
@@ -261,7 +302,7 @@ pub async fn read_attachment_data_url(
     attachment_id: i64,
 ) -> Result<String, AppError> {
     let rec = sqlx::query_as::<_, AttachmentRecord>(
-        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, created_at FROM attachments WHERE id = ?",
+        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, variant_color, created_at FROM attachments WHERE id = ?",
     )
     .bind(attachment_id)
     .fetch_optional(pool)
@@ -301,7 +342,7 @@ pub async fn delete_attachment(
     attachment_id: i64,
 ) -> Result<(), AppError> {
     let rec = sqlx::query_as::<_, AttachmentRecord>(
-        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, created_at FROM attachments WHERE id = ?",
+        "SELECT id, entity_type, entity_id, relative_path, original_name, mime_type, size_bytes, variant_color, created_at FROM attachments WHERE id = ?",
     )
     .bind(attachment_id)
     .fetch_optional(pool)

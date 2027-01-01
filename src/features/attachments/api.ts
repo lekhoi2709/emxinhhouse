@@ -14,6 +14,7 @@ export interface AttachmentRecord {
   original_name: string;
   mime_type: string | null;
   size_bytes: number | null;
+  variant_color: string | null;
   created_at: string;
 }
 
@@ -23,6 +24,7 @@ export interface UploadAttachmentInput {
   original_name: string;
   mime_type?: string | null;
   base64_data: string;
+  variant_color?: string | null;
 }
 
 export const listAttachments = (
@@ -71,6 +73,15 @@ export const readRelativeImageDataUrl = async (
 
 export const deleteAttachment = (attachmentId: number) =>
   invokeCommand<void>("delete_attachment", { attachmentId });
+
+export const updateAttachmentColor = (
+  attachmentId: number,
+  variantColor: string | null
+) =>
+  invokeCommand<AttachmentRecord>("update_attachment_color", {
+    attachmentId,
+    variantColor,
+  });
 
 export function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
