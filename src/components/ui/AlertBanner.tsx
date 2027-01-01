@@ -1,9 +1,11 @@
 import { ReactNode } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 interface AlertBannerProps {
   tone: "success" | "error" | "warning";
   children: ReactNode;
+  className?: string;
 }
 
 const TONE_CLASSES: Record<AlertBannerProps["tone"], string> = {
@@ -15,7 +17,7 @@ const TONE_CLASSES: Record<AlertBannerProps["tone"], string> = {
     "border-amber-200/80 bg-amber-50/75 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/35 dark:text-amber-300",
 };
 
-export function AlertBanner({ tone, children }: AlertBannerProps) {
+export function AlertBanner({ tone, children, className }: AlertBannerProps) {
   const Icon =
     tone === "success"
       ? CheckCircle2
@@ -26,7 +28,11 @@ export function AlertBanner({ tone, children }: AlertBannerProps) {
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs ${TONE_CLASSES[tone]}`}
+      className={cn(
+        "flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs",
+        TONE_CLASSES[tone],
+        className
+      )}
     >
       <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1">{children}</span>

@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { cn } from "@/lib/cn";
 
 export interface StatItem {
   label: ReactNode;
@@ -26,7 +27,10 @@ export function StatsStrip({ items, columns }: StatsStripProps) {
 
   return (
     <dl
-      className={`atelier-sheet grid overflow-hidden rounded-2xl border border-border/90 bg-surface divide-border/75 ${gridClass}`}
+      className={cn(
+        "atelier-sheet grid overflow-hidden rounded-2xl border border-border/90 bg-surface divide-border/75",
+        gridClass
+      )}
     >
       {items.map((item, idx) => (
         <div key={idx} className="min-w-0 px-5 py-4">
@@ -35,9 +39,10 @@ export function StatsStrip({ items, columns }: StatsStripProps) {
             {item.icon ? <span className="shrink-0 opacity-80">{item.icon}</span> : null}
           </dt>
           <dd
-            className={`mt-1.5 truncate text-[22px] font-semibold tracking-tight tabular-nums ${
-              item.valueClassName ?? "text-foreground"
-            }`}
+            className={cn(
+              "mt-1.5 truncate text-[22px] font-semibold tracking-tight tabular-nums text-foreground",
+              item.valueClassName
+            )}
           >
             {item.value}
           </dd>

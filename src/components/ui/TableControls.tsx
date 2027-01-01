@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowDown,
@@ -7,6 +7,7 @@ import {
   GripVertical,
   RotateCcw,
 } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { useI18n } from "@/lib/i18n";
 import { TableColumnSpec, TableLayoutController } from "@/lib/tableLayout";
 
@@ -14,130 +15,217 @@ interface TableLayoutPickerProps {
   layout: TableLayoutController;
   label?: string;
   uiSize?: "default" | "sm";
+  compact?: "never" | "responsive" | "always";
 }
 
 export function TableLayoutPicker({
   layout,
   label,
   uiSize = "sm",
+  compact = "never",
 }: TableLayoutPickerProps) {
   const { lang } = useI18n();
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePos = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const popW = 272;
+    const popH = 360;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < popH + gap && rect.top > popH + gap;
+    const top = openUp
+      ? Math.max(8, rect.top - popH - gap)
+      : Math.min(window.innerHeight - popH - 8, rect.bottom + gap);
+    const left = Math.max(
+      8,
+      Math.min(window.innerWidth - popW - 8, rect.right - popW)
+    );
+    setPos({ top, left });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    updatePos();
     function onDocClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        triggerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
       }
     }
     window.addEventListener("mousedown", onDocClick);
-    return () => window.removeEventListener("mousedown", onDocClick);
-  }, [open]);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", updatePos);
+    window.addEventListener("scroll", updatePos, true);
+    return () => {
+      window.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", updatePos);
+      window.removeEventListener("scroll", updatePos, true);
+    };
+  }, [open, updatePos]);
 
   const btnText = label ?? (lang === "en" ? "Columns" : "Tuỳ chỉnh cột");
-  const heightCls = uiSize === "default" ? "h-9 px-3" : "h-8 px-2.5";
+  const sizeCls =
+    compact === "always"
+      ? uiSize === "default"
+        ? "h-9 w-9 justify-center px-0"
+        : "h-8 w-8 justify-center px-0"
+      : compact === "responsive"
+        ? uiSize === "default"
+          ? "h-9 w-9 justify-center px-0 2xl:w-auto 2xl:px-3"
+          : "h-8 w-8 justify-center px-0 2xl:w-auto 2xl:px-2.5"
+        : uiSize === "default"
+          ? "h-9 px-3"
+          : "h-8 px-2.5";
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative inline-flex shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex ${heightCls} items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface text-xs font-medium text-subtle shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground`}
+        title={btnText}
+        aria-label={btnText}
+        className={cn(
+          "relative inline-flex items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface text-xs font-medium text-subtle shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground",
+          sizeCls
+        )}
       >
-        <Columns3 className="h-3.5 w-3.5" strokeWidth={1.75} />
-        <span>{btnText}</span>
+        <Columns3 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+        {compact !== "always" && (
+          <span
+            className={cn(
+              "whitespace-nowrap",
+              compact === "responsive" && "hidden 2xl:inline"
+            )}
+          >
+            {btnText}
+          </span>
+        )}
         {layout.isCustomized && (
           <span
-            className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+            className={cn(
+              "h-1.5 w-1.5 rounded-full bg-[var(--accent)]",
+              compact === "always" && "absolute right-1.5 top-1.5",
+              compact === "responsive" && "absolute right-1.5 top-1.5 2xl:static"
+            )}
             aria-hidden="true"
           />
         )}
       </button>
 
-      {open && (
-        <div
-          style={{ boxShadow: "var(--shadow-modal)" }}
-          className="absolute right-0 z-40 mt-1.5 w-64 rounded-2xl border border-border/90 bg-surface p-2.5"
-        >
-          <div className="mb-1.5 flex items-center justify-between px-1.5">
-            <span className="text-[11px] font-medium text-muted">
-              {lang === "en" ? "Visibility, order & width" : "Hiện / ẩn & thứ tự cột"}
-            </span>
-            {layout.isCustomized && (
-              <button
-                type="button"
-                onClick={() => layout.resetLayout()}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
-              >
-                <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
-                {lang === "en" ? "Reset" : "Đặt lại"}
-              </button>
-            )}
-          </div>
-
-          <div className="max-h-72 space-y-0.5 overflow-y-auto">
-            {layout.orderedColumns.map((col, idx) => {
-              const visible = !layout.hiddenSet.has(col.key);
-              const w = layout.widths[col.key] ?? col.defaultWidth;
-              return (
-                <div
-                  key={col.key}
-                  className="flex items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-xs hover:bg-surface-hover"
+      {open &&
+        pos &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              top: `${pos.top}px`,
+              left: `${pos.left}px`,
+              boxShadow: "var(--shadow-modal)",
+            }}
+            className="animate-modal-in fixed z-[75] w-[272px] rounded-2xl border border-border/90 bg-surface p-2.5"
+          >
+            <div className="mb-1.5 flex items-center justify-between px-1.5">
+              <span className="text-[11px] font-medium text-muted">
+                {lang === "en"
+                  ? "Visibility, order & width"
+                  : "Hiện / ẩn & thứ tự cột"}
+              </span>
+              {layout.isCustomized && (
+                <button
+                  type="button"
+                  onClick={() => layout.resetLayout()}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
                 >
-                  <label
-                    className={`flex min-w-0 flex-1 items-center gap-2 ${
-                      col.locked ? "cursor-default opacity-80" : "cursor-pointer"
-                    }`}
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                  {lang === "en" ? "Reset" : "Đặt lại"}
+                </button>
+              )}
+            </div>
+
+            <div className="max-h-72 space-y-0.5 overflow-y-auto">
+              {layout.orderedColumns.map((col, idx) => {
+                const visible = !layout.hiddenSet.has(col.key);
+                const w = layout.widths[col.key] ?? col.defaultWidth;
+                return (
+                  <div
+                    key={col.key}
+                    className="flex items-center justify-between gap-1.5 rounded-md px-1.5 py-1 text-xs hover:bg-surface-hover"
                   >
-                    <input
-                      type="checkbox"
-                      checked={visible}
-                      disabled={col.locked}
-                      onChange={() => layout.toggleColumn(col.key)}
-                      className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
-                    />
-                    <span className="truncate text-foreground">
-                      {col.label}
-                    </span>
-                  </label>
+                    <label
+                      className={`flex min-w-0 flex-1 items-center gap-2 ${
+                        col.locked
+                          ? "cursor-default opacity-80"
+                          : "cursor-pointer"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={visible}
+                        disabled={col.locked}
+                        onChange={() => layout.toggleColumn(col.key)}
+                        className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                      />
+                      <span className="truncate text-foreground">
+                        {col.label}
+                      </span>
+                    </label>
 
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    <span className="mr-1 font-mono text-[10px] text-muted tabular-nums">
-                      {w}px
-                    </span>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => layout.moveColumn(col.key, -1)}
-                      title={lang === "en" ? "Move left" : "Đẩy sang trái"}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-foreground disabled:opacity-30"
-                    >
-                      <ArrowUp className="h-3 w-3" strokeWidth={1.75} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === layout.orderedColumns.length - 1}
-                      onClick={() => layout.moveColumn(col.key, 1)}
-                      title={lang === "en" ? "Move right" : "Đẩy sang phải"}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-foreground disabled:opacity-30"
-                    >
-                      <ArrowDown className="h-3 w-3" strokeWidth={1.75} />
-                    </button>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <span className="mr-1 font-mono text-[10px] text-muted tabular-nums">
+                        {w}px
+                      </span>
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => layout.moveColumn(col.key, -1)}
+                        title={lang === "en" ? "Move left" : "Đẩy sang trái"}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-foreground disabled:opacity-30"
+                      >
+                        <ArrowUp className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === layout.orderedColumns.length - 1}
+                        onClick={() => layout.moveColumn(col.key, 1)}
+                        title={lang === "en" ? "Move right" : "Đẩy sang phải"}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded text-muted hover:bg-surface-subtle hover:text-foreground disabled:opacity-30"
+                      >
+                        <ArrowDown className="h-3 w-3" strokeWidth={1.75} />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
 
-          <p className="mt-2 border-t border-border pt-1.5 text-[10.5px] text-muted">
-            {lang === "en"
-              ? "Drag column edge to resize · Drag header to reorder."
-              : "Kéo mép tiêu đề cột để chỉnh độ rộng · Kéo tiêu đề để đổi vị trí."}
-          </p>
-        </div>
-      )}
+            <p className="mt-2 border-t border-border pt-1.5 text-[10.5px] text-muted">
+              {lang === "en"
+                ? "Drag column edge to resize · Drag header to reorder."
+                : "Kéo mép tiêu đề cột để chỉnh độ rộng · Kéo tiêu đề để đổi vị trí."}
+            </p>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

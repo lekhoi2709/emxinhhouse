@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { cn } from "@/lib/cn";
 
 export type StatusDotTone =
   | "success"
@@ -35,14 +36,18 @@ interface StatusDotProps {
 /**
  * Quiet Parisian dot-and-label status indicator replacing noisy saturated badge boxes.
  */
-export function StatusDot({ tone, children, className = "" }: StatusDotProps) {
+export function StatusDot({ tone, children, className }: StatusDotProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${TEXT_CLASS[tone]} ${className}`}
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium",
+        TEXT_CLASS[tone],
+        className
+      )}
     >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT_CLASS[tone]}`}
+        className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT_CLASS[tone])}
       />
       <span>{children}</span>
     </span>

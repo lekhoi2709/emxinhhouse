@@ -1,6 +1,7 @@
 import { ReactNode, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { cn } from "@/lib/cn";
 
 type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl";
 
@@ -67,7 +68,10 @@ export function Modal({
       <div
         onMouseDown={(e) => e.stopPropagation()}
         style={{ boxShadow: "var(--shadow-modal)" }}
-        className={`animate-modal-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl border border-border/90 bg-surface ${SIZE_CLASS[size]}`}
+        className={cn(
+          "animate-modal-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl border border-border/90 bg-surface",
+          SIZE_CLASS[size]
+        )}
       >
         {(title || headerActions) && (
           <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/80 px-6 py-4">
@@ -95,7 +99,7 @@ export function Modal({
           </header>
         )}
 
-        <div className={`min-h-0 flex-1 overflow-y-auto ${bodyClassName}`}>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", bodyClassName)}>
           {children}
         </div>
       </div>
