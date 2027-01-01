@@ -47,6 +47,7 @@ pub struct PurchaseOrderItemView {
     pub id: i64,
     pub order_id: i64,
     pub variant_id: i64,
+    pub product_id: i64,
     pub product_name: String,
     pub color: String,
     pub size: String,
@@ -142,6 +143,10 @@ pub struct BulkOrderItemInput {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct UpdateOrderItemInput {
+    pub product_id: Option<i64>,
+    pub product_name: Option<String>,
+    pub color: Option<String>,
+    pub size: Option<String>,
     pub qty: Option<i64>,
     pub unit_price_cny_fen: Option<i64>,
     pub unit_discounted_cny_fen: Option<i64>,
@@ -231,7 +236,7 @@ pub async fn get_order_detail(
         r#"
         SELECT
             i.id, i.order_id, i.variant_id,
-            p.name AS product_name, v.color, v.size,
+            v.product_id, p.name AS product_name, v.color, v.size,
             i.qty, i.unit_price_cny_fen, i.unit_discounted_cny_fen,
             i.allocated_cost_vnd_original, i.allocated_cost_vnd_net,
             i.item_status, i.quality_note
@@ -419,6 +424,9 @@ pub async fn bulk_create_purchase_orders(
                     .await?
                 }
             };
+
+            products::merge_product_catalog_options_conn(&mut *tx, product_id, color, size)
+                .await?;
 
             let qty = row.qty.unwrap_or(1).max(1);
             let unit_orig = row.unit_price_cny_fen.unwrap_or(0);
@@ -753,6 +761,8 @@ pub async fn bulk_add_order_items(
             }
         };
 
+        products::merge_product_catalog_options_conn(&mut *tx, product_id, color, size).await?;
+
         let item_status = validate_item_status(it.item_status.as_deref().unwrap_or("ok"))?;
         let unit_disc = it.unit_discounted_cny_fen.unwrap_or(it.unit_price_cny_fen);
 
@@ -785,19 +795,36 @@ pub async fn update_order_item(
     item_id: i64,
     input: UpdateOrderItemInput,
 ) -> Result<PurchaseOrderDetail, AppError> {
-    let row = sqlx::query_as::<_, (i64, i64, i64, i64, String, Option<String>)>(
+    let mut tx = pool.begin().await?;
+
+    let row = sqlx::query_as::<_, (i64, i64, i64, String, String, i64, i64, i64, String, Option<String>)>(
         r#"
-        SELECT order_id, qty, unit_price_cny_fen, unit_discounted_cny_fen, item_status, quality_note
-        FROM purchase_order_items
-        WHERE id = ?
+        SELECT
+            i.order_id, i.variant_id, v.product_id, v.color, v.size,
+            i.qty, i.unit_price_cny_fen, i.unit_discounted_cny_fen, i.item_status, i.quality_note
+        FROM purchase_order_items i
+        JOIN product_variants v ON v.id = i.variant_id
+        WHERE i.id = ?
         "#,
     )
     .bind(item_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::NotFound(format!("Không tìm thấy dòng sản phẩm #{item_id}")))?;
 
-    let (order_id, cur_qty, cur_price, cur_disc, cur_status, cur_note) = row;
+    let (
+        order_id,
+        cur_variant_id,
+        cur_product_id,
+        cur_color,
+        cur_size,
+        cur_qty,
+        cur_price,
+        cur_disc,
+        cur_status,
+        cur_note,
+    ) = row;
+
     let qty = input.qty.unwrap_or(cur_qty);
     if qty <= 0 {
         return Err(AppError::Validation("Số lượng phải lớn hơn 0".into()));
@@ -807,10 +834,112 @@ pub async fn update_order_item(
         None => cur_status,
     };
 
+    let wants_reassign = input.product_id.is_some()
+        || input.product_name.is_some()
+        || input.color.is_some()
+        || input.size.is_some();
+
+    let next_variant_id = if wants_reassign {
+        let target_product_id = if let Some(pid) = input.product_id {
+            let exists: Option<i64> =
+                sqlx::query_scalar("SELECT id FROM products WHERE id = ?")
+                    .bind(pid)
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            exists.ok_or_else(|| {
+                AppError::NotFound(format!("Không tìm thấy sản phẩm #{pid}"))
+            })?
+        } else if let Some(ref raw_name) = input.product_name {
+            let trimmed = raw_name.trim();
+            if trimmed.is_empty() {
+                return Err(AppError::Validation(
+                    "Tên sản phẩm không được để trống".into(),
+                ));
+            }
+            match sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM products WHERE LOWER(name) = LOWER(?) LIMIT 1",
+            )
+            .bind(trimmed)
+            .fetch_optional(&mut *tx)
+            .await?
+            {
+                Some(id) => id,
+                None => {
+                    sqlx::query_scalar::<_, i64>(
+                        "INSERT INTO products (name) VALUES (?) RETURNING id",
+                    )
+                    .bind(trimmed)
+                    .fetch_one(&mut *tx)
+                    .await?
+                }
+            }
+        } else {
+            cur_product_id
+        };
+
+        let target_color = input
+            .color
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or(cur_color.as_str())
+            .to_string();
+        let target_size = match input.size.as_deref() {
+            Some(s) => {
+                let t = s.trim();
+                if t.is_empty() {
+                    "Freesize".to_string()
+                } else {
+                    t.to_string()
+                }
+            }
+            None => cur_size.clone(),
+        };
+
+        if target_product_id == cur_product_id
+            && target_color.to_lowercase() == cur_color.trim().to_lowercase()
+            && target_size.to_lowercase() == cur_size.trim().to_lowercase()
+        {
+            cur_variant_id
+        } else {
+            let vid = match sqlx::query_scalar::<_, i64>(
+                "SELECT id FROM product_variants WHERE product_id = ? AND LOWER(color) = LOWER(?) AND LOWER(size) = LOWER(?) LIMIT 1",
+            )
+            .bind(target_product_id)
+            .bind(&target_color)
+            .bind(&target_size)
+            .fetch_optional(&mut *tx)
+            .await?
+            {
+                Some(id) => id,
+                None => {
+                    sqlx::query_scalar::<_, i64>(
+                        "INSERT INTO product_variants (product_id, color, size) VALUES (?, ?, ?) RETURNING id",
+                    )
+                    .bind(target_product_id)
+                    .bind(&target_color)
+                    .bind(&target_size)
+                    .fetch_one(&mut *tx)
+                    .await?
+                }
+            };
+            products::merge_product_catalog_options_conn(
+                &mut *tx,
+                target_product_id,
+                &target_color,
+                &target_size,
+            )
+            .await?;
+            vid
+        }
+    } else {
+        cur_variant_id
+    };
+
     sqlx::query(
         r#"
         UPDATE purchase_order_items
-        SET qty = ?,
+        SET variant_id = ?,
+            qty = ?,
             unit_price_cny_fen = ?,
             unit_discounted_cny_fen = ?,
             item_status = ?,
@@ -818,44 +947,119 @@ pub async fn update_order_item(
         WHERE id = ?
         "#,
     )
+    .bind(next_variant_id)
     .bind(qty)
     .bind(input.unit_price_cny_fen.unwrap_or(cur_price))
     .bind(input.unit_discounted_cny_fen.unwrap_or(cur_disc))
     .bind(item_status)
     .bind(input.quality_note.or(cur_note))
     .bind(item_id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
 
-    recalculate_order_costs(pool, order_id).await
+    recalculate_order_costs_in_tx(&mut tx, order_id).await?;
+    tx.commit().await?;
+
+    get_order_detail(pool, order_id).await
 }
 
 pub async fn delete_order_item(pool: &SqlitePool, item_id: i64) -> Result<PurchaseOrderDetail, AppError> {
+    let mut tx = pool.begin().await?;
     let order_id = sqlx::query_scalar::<_, i64>(
         "SELECT order_id FROM purchase_order_items WHERE id = ?",
     )
     .bind(item_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| AppError::NotFound(format!("Không tìm thấy dòng sản phẩm #{item_id}")))?;
 
     sqlx::query("DELETE FROM purchase_order_items WHERE id = ?")
         .bind(item_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
 
-    recalculate_order_costs(pool, order_id).await
+    recalculate_order_costs_in_tx(&mut tx, order_id).await?;
+    tx.commit().await?;
+
+    get_order_detail(pool, order_id).await
 }
 
-/// Recomputes and persists allocated original & net VND costs for every SKU line in an order,
-/// updates `product_variants.last_unit_cost_vnd`, and synchronizes inventory stock idempotently.
-pub async fn recalculate_order_costs(
-    pool: &SqlitePool,
+async fn recalculate_order_costs_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     order_id: i64,
-) -> Result<PurchaseOrderDetail, AppError> {
-    let detail = get_order_detail(pool, order_id).await?;
-    let inputs: Vec<ItemCostInput> = detail
-        .items
+) -> Result<(), AppError> {
+    let order = sqlx::query_as::<_, PurchaseOrder>(
+        r#"
+        SELECT
+            id, batch_id, tracking_code_id, shop_order_code, shop_name, status,
+            paid_vnd, payment_fee_vnd, domestic_shipping_cny_fen,
+            transit_shipping_cny_fen, transit_shipping_vnd,
+            weight_g, actual_weight_g, dimensions_cm, weight_share_bps,
+            seller_note, created_at, updated_at
+        FROM purchase_orders
+        WHERE id = ?
+        "#,
+    )
+    .bind(order_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("Không tìm thấy đơn shop #{order_id}")))?;
+
+    let discounts = sqlx::query_as::<_, OrderDiscount>(
+        "SELECT id, order_id, discount_type, amount_cny_fen, note FROM order_discounts WHERE order_id = ? ORDER BY id ASC",
+    )
+    .bind(order_id)
+    .fetch_all(&mut **tx)
+    .await?;
+
+    let items = sqlx::query_as::<_, PurchaseOrderItemView>(
+        r#"
+        SELECT
+            i.id, i.order_id, i.variant_id,
+            v.product_id, p.name AS product_name, v.color, v.size,
+            i.qty, i.unit_price_cny_fen, i.unit_discounted_cny_fen,
+            i.allocated_cost_vnd_original, i.allocated_cost_vnd_net,
+            i.item_status, i.quality_note
+        FROM purchase_order_items i
+        JOIN product_variants v ON v.id = i.variant_id
+        JOIN products p ON p.id = v.product_id
+        WHERE i.order_id = ?
+        ORDER BY i.id ASC
+        "#,
+    )
+    .bind(order_id)
+    .fetch_all(&mut **tx)
+    .await?;
+
+    let items_gross: i64 = items
+        .iter()
+        .map(|i| i.unit_price_cny_fen.saturating_mul(i.qty))
+        .sum();
+    let items_disc: i64 = items
+        .iter()
+        .map(|i| {
+            let unit = if i.unit_discounted_cny_fen > 0 {
+                i.unit_discounted_cny_fen
+            } else {
+                i.unit_price_cny_fen
+            };
+            unit.saturating_mul(i.qty)
+        })
+        .sum();
+    let total_discount: i64 = discounts.iter().map(|d| d.amount_cny_fen).sum();
+
+    let pricing = pricing::compute_order_pricing(
+        order.paid_vnd,
+        order.payment_fee_vnd,
+        items_gross,
+        items_disc,
+        total_discount,
+        order.domestic_shipping_cny_fen,
+        order.transit_shipping_cny_fen,
+        order.transit_shipping_vnd,
+    );
+
+    let inputs: Vec<ItemCostInput> = items
         .iter()
         .map(|it| ItemCostInput {
             item_id: it.id,
@@ -866,13 +1070,12 @@ pub async fn recalculate_order_costs(
         .collect();
 
     let allocations = pricing::allocate_item_costs(
-        detail.pricing.total_cost_vnd,
-        detail.pricing.exchange_rate_effective_vnd,
+        pricing.total_cost_vnd,
+        pricing.exchange_rate_effective_vnd,
         &inputs,
     );
 
-    let mut tx = pool.begin().await?;
-    for (item, alloc) in detail.items.iter().zip(allocations.iter()) {
+    for (item, alloc) in items.iter().zip(allocations.iter()) {
         sqlx::query(
             r#"
             UPDATE purchase_order_items
@@ -884,22 +1087,33 @@ pub async fn recalculate_order_costs(
         .bind(alloc.allocated_cost_vnd_original)
         .bind(alloc.allocated_cost_vnd_net)
         .bind(alloc.item_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
-        if detail.order.status != "cancelled" && item.item_status != "cancelled" {
+        if order.status != "cancelled" && item.item_status != "cancelled" {
             sqlx::query(
                 "UPDATE product_variants SET last_unit_cost_vnd = ?, updated_at = datetime('now') WHERE id = ?",
             )
             .bind(alloc.unit_cost_vnd_net)
             .bind(item.variant_id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         }
     }
-    inventory::sync_purchase_order_stock(&mut tx, order_id, false).await?;
-    tx.commit().await?;
 
+    inventory::sync_purchase_order_stock(tx, order_id, false).await?;
+    Ok(())
+}
+
+/// Recomputes and persists allocated original & net VND costs for every SKU line in an order,
+/// updates `product_variants.last_unit_cost_vnd`, and synchronizes inventory stock idempotently.
+pub async fn recalculate_order_costs(
+    pool: &SqlitePool,
+    order_id: i64,
+) -> Result<PurchaseOrderDetail, AppError> {
+    let mut tx = pool.begin().await?;
+    recalculate_order_costs_in_tx(&mut tx, order_id).await?;
+    tx.commit().await?;
     get_order_detail(pool, order_id).await
 }
 
@@ -959,4 +1173,161 @@ pub async fn allocate_tracking_shipping(
     }
 
     Ok(allocations)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+    use crate::modules::batches::{self, CreateBatchInput};
+    use crate::modules::products::CreateProductInput;
+
+    #[tokio::test]
+    async fn reassign_order_item_transfers_stock_and_rolls_back_when_insufficient() {
+        let dir = std::env::temp_dir().join(format!(
+            "emxinhhouse-reassign-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("po_test.sqlite");
+        let pool = db::init_pool(&db_path).await.unwrap();
+
+        let batch = batches::create_batch(
+            &pool,
+            CreateBatchInput {
+                batch_code: "DOT-TEST".into(),
+                sub_batch: None,
+                platform: Some("taobao".into()),
+                ordered_at: None,
+                received_at: None,
+                description: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let p1 = products::create_product(
+            &pool,
+            CreateProductInput {
+                name: "Áo A".into(),
+                category: None,
+                description: None,
+                available_colors: None,
+                available_sizes: None,
+            },
+        )
+        .await
+        .unwrap();
+        let p2 = products::create_product(
+            &pool,
+            CreateProductInput {
+                name: "Áo B".into(),
+                category: None,
+                description: None,
+                available_colors: None,
+                available_sizes: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let detail = create_purchase_order(
+            &pool,
+            PurchaseOrderInput {
+                batch_id: batch.id,
+                tracking_code_id: None,
+                shop_order_code: None,
+                shop_name: Some("Shop 1".into()),
+                status: Some("received".into()),
+                paid_vnd: 400_000,
+                payment_fee_vnd: Some(0),
+                domestic_shipping_cny_fen: Some(0),
+                transit_shipping_cny_fen: Some(0),
+                transit_shipping_vnd: Some(0),
+                weight_g: None,
+                actual_weight_g: None,
+                dimensions_cm: None,
+                seller_note: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let with_item = add_order_item(
+            &pool,
+            AddOrderItemInput {
+                order_id: detail.order.id,
+                variant_id: None,
+                product_name: Some(p1.name.clone()),
+                color: Some("Đen".into()),
+                size: Some("M".into()),
+                qty: 4,
+                unit_price_cny_fen: 5000,
+                unit_discounted_cny_fen: Some(5000),
+                item_status: Some("ok".into()),
+                quality_note: None,
+            },
+        )
+        .await
+        .unwrap();
+        let item = &with_item.items[0];
+        let old_variant_id = item.variant_id;
+        assert_eq!(products::get_variant(&pool, old_variant_id).await.unwrap().stock_qty, 4);
+
+        // Reassign item from Áo A (Đen/M) -> Áo B (Trắng/L)
+        let reassigned = update_order_item(
+            &pool,
+            item.id,
+            UpdateOrderItemInput {
+                product_id: Some(p2.id),
+                product_name: None,
+                color: Some("Trắng".into()),
+                size: Some("L".into()),
+                qty: None,
+                unit_price_cny_fen: None,
+                unit_discounted_cny_fen: None,
+                item_status: None,
+                quality_note: None,
+            },
+        )
+        .await
+        .unwrap();
+        let new_variant_id = reassigned.items[0].variant_id;
+        assert_ne!(new_variant_id, old_variant_id);
+        assert_eq!(reassigned.items[0].product_id, p2.id);
+        assert_eq!(products::get_variant(&pool, old_variant_id).await.unwrap().stock_qty, 0);
+        assert_eq!(products::get_variant(&pool, new_variant_id).await.unwrap().stock_qty, 4);
+
+        // Simulate selling 2 units of new_variant_id -> only 2 left, so reassigning 4 units must fail & rollback
+        sqlx::query("UPDATE product_variants SET stock_qty = 2 WHERE id = ?")
+            .bind(new_variant_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let err = update_order_item(
+            &pool,
+            item.id,
+            UpdateOrderItemInput {
+                product_id: Some(p1.id),
+                product_name: None,
+                color: Some("Đen".into()),
+                size: Some("M".into()),
+                qty: None,
+                unit_price_cny_fen: None,
+                unit_discounted_cny_fen: None,
+                item_status: None,
+                quality_note: None,
+            },
+        )
+        .await;
+        assert!(err.is_err());
+
+        // Verify rollback kept item pointing at new_variant_id with stock untouched
+        let after_fail = get_order_detail(&pool, detail.order.id).await.unwrap();
+        assert_eq!(after_fail.items[0].variant_id, new_variant_id);
+        assert_eq!(products::get_variant(&pool, new_variant_id).await.unwrap().stock_qty, 2);
+        assert_eq!(products::get_variant(&pool, old_variant_id).await.unwrap().stock_qty, 0);
+    }
 }

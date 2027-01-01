@@ -24,6 +24,7 @@ import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { NavSection, WorkspaceId } from "@/components/ui/Sidebar";
 import { StatsStrip } from "@/components/ui/StatsStrip";
 import {
   ResizableTh,
@@ -59,6 +60,7 @@ import {
   parseVnd,
 } from "@/lib/format";
 import { BulkOrdersGrid } from "./BulkOrdersGrid";
+import { BatchExcelView } from "./BatchExcelView";
 import {
   BatchDetail,
   BatchOverviewRow,
@@ -75,7 +77,11 @@ import {
   updateTrackingCode,
 } from "./api";
 
-export function BatchesView() {
+interface BatchesViewProps {
+  onNavigate?: (section: NavSection, workspace?: WorkspaceId) => void;
+}
+
+export function BatchesView({ onNavigate }: BatchesViewProps = {}) {
   const { t, lang } = useI18n();
   const { prefs } = usePreferences();
 
@@ -145,6 +151,17 @@ export function BatchesView() {
   const [batchDetail, setBatchDetail] = useState<BatchDetail | null>(null);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const [detailOrdersMode, setDetailOrdersMode] = useState<"list" | "excel">(() => {
+    const initialMode = getCached<"list" | "excel" | null>(
+      "batches:initial_orders_mode"
+    );
+    if (initialMode) {
+      setCached("batches:initial_orders_mode", null);
+      return initialMode;
+    }
+    return "list";
+  });
+  const [excelRefreshKey, setExcelRefreshKey] = useState(0);
 
   const [loading, setLoading] = useState(!cachedBatches);
   const [busy, setBusy] = useState(false);
@@ -994,7 +1011,35 @@ export function BatchesView() {
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <TableLayoutPicker layout={batchOrdersLayout} />
+              <div className="inline-flex h-8 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setDetailOrdersMode("list")}
+                  className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 font-medium transition-all ${
+                    detailOrdersMode === "list"
+                      ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                      : "text-muted hover:text-foreground"
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{lang === "en" ? "Orders" : "Danh sách"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailOrdersMode("excel")}
+                  className={`inline-flex h-full items-center gap-1.5 rounded-lg px-2.5 font-medium transition-all ${
+                    detailOrdersMode === "excel"
+                      ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                      : "text-muted hover:text-foreground"
+                  }`}
+                >
+                  <TableProperties className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>{lang === "en" ? "Excel sheet" : "Bảng Excel"}</span>
+                </button>
+              </div>
+              {detailOrdersMode === "list" && (
+                <TableLayoutPicker layout={batchOrdersLayout} />
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1118,7 +1163,25 @@ export function BatchesView() {
             </form>
           </Modal>
 
-          {orders.length === 0 ? (
+          {detailOrdersMode === "excel" ? (
+            <BatchExcelView
+              batchDetail={batchDetail}
+              orders={orders}
+              refreshKey={excelRefreshKey}
+              onSelectOrder={(id) => setSelectedOrderId(id)}
+              onDataChanged={() => {
+                void refreshSelectedBatch(selectedBatchId);
+                void refreshBatches();
+              }}
+              onOpenCalculator={(formulaKey) => {
+                setCached("calculator:open_batch_formula", {
+                  key: formulaKey,
+                  returnBatchId: selectedBatchId,
+                });
+                onNavigate?.("calculator", "finance");
+              }}
+            />
+          ) : orders.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-muted">
               {t.batches.noOrders}
             </p>
@@ -1246,6 +1309,7 @@ export function BatchesView() {
             onClose={() => setSelectedOrderId(null)}
             onSelectOrder={(id) => setSelectedOrderId(id)}
             onChanged={() => {
+              setExcelRefreshKey((k) => k + 1);
               void refreshSelectedBatch(selectedBatchId);
               void refreshBatches();
             }}

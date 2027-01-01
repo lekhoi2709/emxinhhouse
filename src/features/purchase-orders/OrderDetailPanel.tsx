@@ -19,6 +19,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { TrackingCode } from "@/features/batches/api";
+import { listProducts, ProductWithVariants } from "@/features/products/api";
 import { useI18n } from "@/lib/i18n";
 import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
 import {
@@ -96,12 +97,22 @@ export function OrderDetailPanel({
   const [activeTab, setActiveTab] = useState<"items" | "info" | "extras">("items");
 
   // Inline edit state for an existing SKU item
+  const [catalogProducts, setCatalogProducts] = useState<ProductWithVariants[]>([]);
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
+  const [editProductName, setEditProductName] = useState("");
+  const [editColor, setEditColor] = useState("");
+  const [editSize, setEditSize] = useState("");
   const [editQty, setEditQty] = useState("");
   const [editOrigCny, setEditOrigCny] = useState("");
   const [editDiscCny, setEditDiscCny] = useState("");
   const [editItemStatus, setEditItemStatus] = useState("ok");
   const [editItemNote, setEditItemNote] = useState("");
+
+  useEffect(() => {
+    void listProducts("")
+      .then(setCatalogProducts)
+      .catch(() => {});
+  }, [orderId]);
 
   // Quick single-SKU add form
   const [itemName, setItemName] = useState("");
@@ -252,6 +263,9 @@ export function OrderDetailPanel({
 
   function startEditItem(it: PurchaseOrderItemView) {
     setEditingItemId(it.id);
+    setEditProductName(it.product_name);
+    setEditColor(it.color);
+    setEditSize(it.size);
     setEditQty(String(it.qty));
     setEditOrigCny(fenToInput(it.unit_price_cny_fen));
     setEditDiscCny(fenToInput(it.unit_discounted_cny_fen));
@@ -260,13 +274,25 @@ export function OrderDetailPanel({
   }
 
   async function handleSaveEditItem(itemId: number) {
+    const trimmedName = editProductName.trim();
+    if (!trimmedName) {
+      setError(t.order.itemNameErr);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const origFen = parseCnyToFen(editOrigCny);
       const discFen = editDiscCny.trim() ? parseCnyToFen(editDiscCny) : origFen;
+      const matched = catalogProducts.find(
+        (p) => p.product.name.trim().toLowerCase() === trimmedName.toLowerCase()
+      );
       const updated = await updateOrderItem(itemId, {
+        product_id: matched ? matched.product.id : undefined,
+        product_name: matched ? undefined : trimmedName,
+        color: editColor.trim(),
+        size: editSize.trim() || "Freesize",
         qty: Math.max(1, Number.parseInt(editQty, 10) || 1),
         unit_price_cny_fen: origFen,
         unit_discounted_cny_fen: discFen,
@@ -275,6 +301,9 @@ export function OrderDetailPanel({
       });
       syncForm(updated);
       setEditingItemId(null);
+      if (!matched) {
+        void listProducts("").then(setCatalogProducts).catch(() => {});
+      }
       setNotice(lang === "en" ? "Updated SKU line and recalculated costs." : "Đã cập nhật dòng SKU và tính lại giá vốn.");
       onChanged();
     } catch (err) {
@@ -860,9 +889,30 @@ export function OrderDetailPanel({
                       if (isEditing) {
                         return (
                           <tr key={it.id} className="bg-surface-subtle">
-                            <td className="px-3 py-2 font-medium">{it.product_name}</td>
-                            <td className="px-3 py-2 text-subtle">
-                              {[it.color || "—", it.size].join(" / ")}
+                            <td className="px-2 py-2">
+                              <input
+                                list={`po-product-list-${orderId}`}
+                                value={editProductName}
+                                onChange={(e) => setEditProductName(e.target.value)}
+                                placeholder={t.order.colProduct}
+                                className="w-40 rounded border border-border-strong bg-surface px-2 py-0.5 text-xs font-medium text-foreground outline-none focus:border-accent"
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <div className="flex items-center gap-1">
+                                <input
+                                  value={editColor}
+                                  onChange={(e) => setEditColor(e.target.value)}
+                                  placeholder={t.order.colorPlaceholder}
+                                  className="w-20 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-xs text-foreground outline-none focus:border-accent"
+                                />
+                                <input
+                                  value={editSize}
+                                  onChange={(e) => setEditSize(e.target.value)}
+                                  placeholder={t.order.sizePlaceholder}
+                                  className="w-16 rounded border border-border-strong bg-surface px-1.5 py-0.5 text-xs text-foreground outline-none focus:border-accent"
+                                />
+                              </div>
                             </td>
                             <td className="px-2 py-2">
                               <input
@@ -991,14 +1041,23 @@ export function OrderDetailPanel({
               </div>
             )}
 
+            {/* Shared autocomplete datalist of existing catalog products */}
+            <datalist id={`po-product-list-${orderId}`}>
+              {catalogProducts.map((p) => (
+                <option key={p.product.id} value={p.product.name} />
+              ))}
+            </datalist>
+
             {/* Unified Add SKU Composer: mutually exclusive Single vs Matrix (zero duplication) */}
             <div className="rounded-xl border border-border bg-surface-subtle/50 p-4">
               {addMode === "matrix" ? (
                 <BulkSkuMatrix
                   orderId={orderId}
+                  catalogProducts={catalogProducts}
                   onAdded={(updated, count) => {
                     syncForm(updated);
                     setNotice(null);
+                    void listProducts("").then(setCatalogProducts).catch(() => {});
                     toast.success(
                       lang === "en"
                         ? `Added ${count} SKU lines and reallocated unit costs.`
@@ -1015,6 +1074,7 @@ export function OrderDetailPanel({
                         {t.order.colProduct} *
                       </span>
                       <input
+                        list={`po-product-list-${orderId}`}
                         className={inputClass}
                         placeholder={t.order.itemNamePlaceholder}
                         value={itemName}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Plus, RotateCcw } from "lucide-react";
 import { AlertBanner } from "@/components/ui/AlertBanner";
+import { ProductWithVariants } from "@/features/products/api";
 import { PurchaseOrderDetail, bulkAddOrderItems } from "./api";
 import { useI18n } from "@/lib/i18n";
 import { usePreferences } from "@/lib/preferences";
@@ -12,10 +13,15 @@ import {
 
 interface BulkSkuMatrixProps {
   orderId: number;
+  catalogProducts?: ProductWithVariants[];
   onAdded: (updated: PurchaseOrderDetail, count: number) => void;
 }
 
-export function BulkSkuMatrix({ orderId, onAdded }: BulkSkuMatrixProps) {
+export function BulkSkuMatrix({
+  orderId,
+  catalogProducts = [],
+  onAdded,
+}: BulkSkuMatrixProps) {
   const { lang } = useI18n();
   const { prefs } = usePreferences();
 
@@ -153,6 +159,7 @@ export function BulkSkuMatrix({ orderId, onAdded }: BulkSkuMatrixProps) {
             {lang === "en" ? "Product name *" : "Tên sản phẩm *"}
           </span>
           <input
+            list={`matrix-product-list-${orderId}`}
             className={inputCls}
             placeholder={
               lang === "en"
@@ -162,6 +169,11 @@ export function BulkSkuMatrix({ orderId, onAdded }: BulkSkuMatrixProps) {
             value={productName}
             onChange={(e) => setProductName(e.target.value)}
           />
+          <datalist id={`matrix-product-list-${orderId}`}>
+            {catalogProducts.map((p) => (
+              <option key={p.product.id} value={p.product.name} />
+            ))}
+          </datalist>
         </div>
         <div className="flex flex-col gap-1.5 text-xs lg:col-span-3">
           <span className="h-4 font-medium text-subtle">

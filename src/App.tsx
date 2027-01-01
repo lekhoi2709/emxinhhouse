@@ -282,7 +282,7 @@ export default function App() {
       case "dashboard":
         return <DashboardView onNavigate={handleNavigate} />;
       case "batches":
-        return <BatchesView />;
+        return <BatchesView onNavigate={handleNavigate} />;
       case "products":
         return <ProductsView />;
       case "inventory":
@@ -294,7 +294,7 @@ export default function App() {
       case "cashflow":
         return <CashflowView />;
       case "calculator":
-        return <CalculatorView />;
+        return <CalculatorView onNavigate={handleNavigate} />;
       case "customers":
         return <CustomersView />;
       case "promotions":

@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClipboardPaste, Plus, Save, Trash2 } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { TrackingCode } from "@/features/batches/api";
+import { listProducts, ProductWithVariants } from "@/features/products/api";
 import { bulkCreatePurchaseOrders } from "@/features/purchase-orders/api";
 import { useI18n } from "@/lib/i18n";
 import { estimateFxFeeVnd, usePreferences } from "@/lib/preferences";
@@ -70,8 +71,15 @@ export function BulkOrdersGrid({
     emptyRow(defaultTc),
   ]);
   const [defaultStatus, setDefaultStatus] = useState("ordered");
+  const [catalogProducts, setCatalogProducts] = useState<ProductWithVariants[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void listProducts("")
+      .then(setCatalogProducts)
+      .catch(() => {});
+  }, []);
 
   function updateCell(idx: number, field: keyof DraftRow, value: string) {
     setRows((prev) =>
@@ -273,7 +281,7 @@ export function BulkOrdersGrid({
                   <input className={`${cellCls} font-mono`} value={r.shopOrderCode} onChange={(e) => updateCell(idx, "shopOrderCode", e.target.value)} placeholder="3317..." />
                 </td>
                 <td className="py-1 pr-1.5">
-                  <input className={cellCls} value={r.productName} onChange={(e) => updateCell(idx, "productName", e.target.value)} placeholder="Rose Muse Dress" />
+                  <input list="bulk-orders-product-list" className={cellCls} value={r.productName} onChange={(e) => updateCell(idx, "productName", e.target.value)} placeholder="Rose Muse Dress" />
                 </td>
                 <td className="py-1 pr-1.5">
                   <input className={cellCls} value={r.color} onChange={(e) => updateCell(idx, "color", e.target.value)} placeholder="Trắng" />
@@ -314,6 +322,12 @@ export function BulkOrdersGrid({
           </tbody>
         </table>
       </div>
+
+      <datalist id="bulk-orders-product-list">
+        {catalogProducts.map((p) => (
+          <option key={p.product.id} value={p.product.name} />
+        ))}
+      </datalist>
 
       <div className="flex justify-end gap-2">
         <button

@@ -33,6 +33,7 @@ export interface PurchaseOrderItemView {
   id: number;
   order_id: number;
   variant_id: number;
+  product_id: number;
   product_name: string;
   color: string;
   size: string;
@@ -140,6 +141,10 @@ export interface BulkOrderItemInput {
 }
 
 export interface UpdateOrderItemInput {
+  product_id?: number | null;
+  product_name?: string | null;
+  color?: string | null;
+  size?: string | null;
   qty?: number | null;
   unit_price_cny_fen?: number | null;
   unit_discounted_cny_fen?: number | null;

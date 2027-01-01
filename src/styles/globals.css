@@ -488,6 +488,16 @@ html[data-density="compact"] table td {
   font-size: 0.78rem !important;
 }
 
+html[data-density="compact"] table td.excel-editing-cell {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+html[data-density="compact"] .excel-inline-input {
+  height: 1.75rem !important;
+  font-size: 0.78rem !important;
+}
+
 /* Unified Parisian tactile primary button */
 .btn-accent {
   background-color: var(--accent);
