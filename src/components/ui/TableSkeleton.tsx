@@ -7,17 +7,17 @@ interface TableSkeletonProps {
 
 export function TableSkeleton({ rows = 5, columns = 5 }: TableSkeletonProps) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-surface">
-      <div className="border-b border-border bg-surface-subtle/60 px-4 py-3">
-        <div className="h-3 w-40 animate-pulse rounded bg-surface-hover" />
+    <div className="atelier-sheet overflow-hidden rounded-2xl border border-border/90 bg-surface">
+      <div className="border-b border-border bg-surface px-5 py-3.5">
+        <div className="h-3 w-40 animate-pulse rounded-full bg-surface-subtle" />
       </div>
-      <div className="divide-y divide-border">
+      <div className="divide-y divide-border/80">
         {Array.from({ length: rows }).map((_, r) => (
-          <div key={r} className="flex items-center gap-4 px-4 py-3.5">
+          <div key={r} className="flex items-center gap-4 px-5 py-3.5">
             {Array.from({ length: columns }).map((__, c) => (
               <div
                 key={c}
-                className={`h-3 animate-pulse rounded bg-surface-subtle ${
+                className={`h-3 animate-pulse rounded-full bg-surface-subtle ${
                   c === 0 ? "flex-[2]" : "flex-1"
                 }`}
               />
@@ -38,15 +38,15 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-12 text-center">
+    <div className="atelier-sheet flex flex-col items-center justify-center rounded-2xl border border-border/90 bg-surface px-6 py-14 text-center">
       {icon && (
-        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-surface-subtle text-muted">
+        <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-full bg-surface-subtle text-muted">
           {icon}
         </div>
       )}
-      <p className="text-sm font-medium text-foreground">{title}</p>
+      <p className="font-display text-[16px] font-medium text-foreground">{title}</p>
       {description && (
-        <p className="mt-1 max-w-md text-xs leading-relaxed text-muted">
+        <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted">
           {description}
         </p>
       )}

@@ -321,13 +321,15 @@ export default function App() {
       <main
         ref={mainRef}
         data-tour="main-workspace"
-        className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-6 py-5"
+        className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-7 py-6"
       >
-        <Suspense fallback={<div className="py-10 text-xs text-muted">{t.app.loadingWorkspace}</div>}>
-          <div key={section} className="animate-view-in">
-            {renderContent()}
-          </div>
-        </Suspense>
+        <div className="mx-auto max-w-[1440px]">
+          <Suspense fallback={<div className="py-10 text-xs text-muted">{t.app.loadingWorkspace}</div>}>
+            <div key={section} className="animate-view-in">
+              {renderContent()}
+            </div>
+          </Suspense>
+        </div>
       </main>
 
       <Suspense fallback={null}>

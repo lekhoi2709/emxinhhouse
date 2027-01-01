@@ -8,11 +8,11 @@ interface AlertBannerProps {
 
 const TONE_CLASSES: Record<AlertBannerProps["tone"], string> = {
   success:
-    "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300",
+    "border-emerald-200/80 bg-emerald-50/75 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/35 dark:text-emerald-300",
   error:
-    "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300",
+    "border-rose-200/80 bg-rose-50/75 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/35 dark:text-rose-300",
   warning:
-    "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300",
+    "border-amber-200/80 bg-amber-50/75 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/35 dark:text-amber-300",
 };
 
 export function AlertBanner({ tone, children }: AlertBannerProps) {
@@ -26,7 +26,7 @@ export function AlertBanner({ tone, children }: AlertBannerProps) {
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${TONE_CLASSES[tone]}`}
+      className={`flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs ${TONE_CLASSES[tone]}`}
     >
       <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
       <span className="min-w-0 flex-1">{children}</span>

@@ -245,18 +245,18 @@ export function Sidebar({
   return (
     <aside
       style={{ width: `${effectiveWidth}px` }}
-      className={`relative flex h-full shrink-0 flex-col border-r border-border bg-sidebar py-3 select-none ${
-        collapsed ? "px-2" : "px-3"
+      className={`relative flex h-full shrink-0 flex-col border-r border-border/80 bg-sidebar py-4 select-none ${
+        collapsed ? "px-2" : "px-3.5"
       } ${dragging ? "" : "transition-[width] duration-150 ease-out"}`}
     >
-      {/* Top Row: Plain Wordmark + Collapse Button */}
+      {/* Top Row: Editorial Serif Wordmark + Collapse Button */}
       <div
-        className={`mb-3 flex h-8 items-center ${
+        className={`mb-4 flex h-8 items-center ${
           collapsed ? "justify-center" : "justify-between gap-2 pl-2 pr-0"
         }`}
       >
         {!collapsed && (
-          <span className="truncate text-[13.5px] font-semibold tracking-tight text-foreground">
+          <span className="font-display truncate text-[17.5px] font-medium tracking-[-0.015em] text-foreground">
             emxinh.house
           </span>
         )}
@@ -300,7 +300,7 @@ export function Sidebar({
           onClick={onOpenPalette}
           title={lang === "en" ? "Search (⌘K)" : "Tìm nhanh (⌘K)"}
           aria-label={lang === "en" ? "Search" : "Tìm nhanh"}
-          className="mx-auto mb-3 inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+          className="mx-auto mb-3.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/90 bg-surface text-muted shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground"
         >
           <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
         </button>
@@ -309,7 +309,7 @@ export function Sidebar({
           type="button"
           data-tour="quick-search"
           onClick={onOpenPalette}
-          className="mb-3 flex h-8 w-full items-center justify-between rounded-md border border-border bg-surface px-2.5 text-xs text-muted shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground"
+          className="mb-3.5 flex h-8.5 w-full items-center justify-between rounded-lg border border-border/90 bg-surface px-2.5 text-xs text-muted shadow-2xs transition-colors hover:border-border-strong hover:text-foreground"
         >
           <span className="inline-flex min-w-0 items-center gap-2">
             <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -345,18 +345,18 @@ export function Sidebar({
               disabled={disabled}
               title={collapsed ? `${item.label} (${item.shortcut})` : undefined}
               aria-label={item.label}
-              className={`group relative flex h-9 w-full items-center rounded-md text-left text-[13px] transition-colors ${
+              className={`group relative flex h-9 w-full items-center rounded-lg text-left text-[13px] transition-all duration-150 ${
                 collapsed ? "justify-center px-0" : "justify-between px-2.5"
               } ${
                 isActive
-                  ? "bg-surface-subtle font-medium text-foreground"
-                  : "font-normal text-subtle hover:bg-surface-hover hover:text-foreground"
+                  ? "bg-surface font-medium text-foreground shadow-2xs ring-1 ring-border/70"
+                  : "font-normal text-subtle hover:bg-surface-hover/80 hover:text-foreground"
               } disabled:cursor-not-allowed disabled:opacity-45`}
             >
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute bottom-1.5 left-0 top-1.5 w-[2.5px] rounded-r-full bg-[var(--accent)]"
+                  className="absolute bottom-2 left-0 top-2 w-[2.5px] rounded-r-full bg-[var(--accent)]"
                 />
               )}
               <span className={`flex min-w-0 items-center ${collapsed ? "" : "gap-2.5"}`}>

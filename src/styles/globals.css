@@ -3,33 +3,41 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * Single Source of Truth — emxinh.house Semantic Color Palette (shadcn/ui Zinc)
- * Change any token here to update the entire application consistently.
+ * Single Source of Truth — emxinh.house Soft Parisian Boutique Design System
+ * Warm Pearl & Velvet Berry (Light) / Plum Charcoal & Dusty Rose (Dark)
  * ============================================================================ */
 :root {
-  /* Core surfaces & text */
-  --bg: #ffffff;
-  --fg: #09090b;
-  --surface: #ffffff;
-  --surface-subtle: #f4f4f5;
-  --surface-hover: #f4f4f5;
-  --sidebar-bg: #fafafa;
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Lora Variable", Georgia, "Times New Roman", serif;
 
-  /* Hairline borders */
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
+  /* Core surfaces & text (Warm Pearl) */
+  --bg: #fbf7f6;
+  --fg: #1f171a;
+  --surface: #ffffff;
+  --surface-subtle: #f4ecea;
+  --surface-hover: #eee3e0;
+  --sidebar-bg: #f6efed;
+
+  /* Warm hairline borders */
+  --border: #ebe0dd;
+  --border-strong: #dccbc7;
 
   /* Text hierarchy */
-  --muted: #71717a;
-  --subtle: #52525b;
+  --muted: #7d6d71;
+  --subtle: #504246;
 
-  /* Primary Accent (Default: Chic Rose) */
-  --accent: #9f3b49;
-  --accent-hover: #87303d;
+  /* Primary Accent (Default: Velvet Berry) */
+  --accent: #964050;
+  --accent-hover: #7f3342;
   --accent-fg: #ffffff;
-  --accent-text: #9f3b49;
-  --accent-soft: rgba(159, 59, 73, 0.08);
-  --accent-border: rgba(159, 59, 73, 0.35);
+  --accent-text: #8c3747;
+  --accent-soft: rgba(150, 64, 80, 0.085);
+  --accent-border: rgba(150, 64, 80, 0.34);
+
+  /* Subtle tactile elevation */
+  --shadow-card: 0 1px 2px rgba(42, 24, 30, 0.035), 0 4px 12px -4px rgba(42, 24, 30, 0.03);
+  --shadow-modal: 0 22px 54px -12px rgba(28, 16, 20, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
 
   /* Semantic feedback */
   --success: #047857;
@@ -38,29 +46,33 @@
 }
 
 html.dark {
-  /* Core surfaces & text */
-  --bg: #09090b;
-  --fg: #fafafa;
-  --surface: #111113;
-  --surface-subtle: #18181b;
-  --surface-hover: #222226;
-  --sidebar-bg: #0c0c0e;
+  /* Core surfaces & text (Plum Charcoal) */
+  --bg: #141013;
+  --fg: #f7f1f3;
+  --surface: #1c161a;
+  --surface-subtle: #251e22;
+  --surface-hover: #2f262b;
+  --sidebar-bg: #110d10;
 
-  /* Hairline borders */
-  --border: #27272a;
-  --border-strong: #3f3f46;
+  /* Warm hairline borders */
+  --border: #2f262c;
+  --border-strong: #42363e;
 
   /* Text hierarchy */
-  --muted: #a1a1aa;
-  --subtle: #d4d4d8;
+  --muted: #a6959b;
+  --subtle: #d6c8cd;
 
-  /* Primary Accent (Default: Chic Rose Dark) */
-  --accent: #d16071;
-  --accent-hover: #bc4f60;
+  /* Primary Accent (Default: Velvet Rose Dark) */
+  --accent: #d47385;
+  --accent-hover: #c26173;
   --accent-fg: #ffffff;
-  --accent-text: #ea8e9c;
-  --accent-soft: rgba(234, 142, 156, 0.12);
-  --accent-border: rgba(234, 142, 156, 0.42);
+  --accent-text: #e99aa9;
+  --accent-soft: rgba(233, 154, 169, 0.13);
+  --accent-border: rgba(233, 154, 169, 0.42);
+
+  /* Subtle tactile elevation */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.26), 0 0 0 1px rgba(255, 255, 255, 0.025) inset;
+  --shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
 
   /* Semantic feedback */
   --success: #34d399;
@@ -220,6 +232,8 @@ html.dark[data-accent="slate"] {
 
 /* Expose semantic tokens as first-class Tailwind v4 utilities */
 @theme inline {
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
   --color-background: var(--bg);
   --color-foreground: var(--fg);
   --color-surface: var(--surface);
@@ -242,8 +256,10 @@ html.dark[data-accent="slate"] {
 @layer base {
   html {
     color-scheme: light;
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   html.dark {
@@ -259,6 +275,30 @@ html.dark[data-accent="slate"] {
   select option {
     background-color: var(--surface);
     color: var(--fg);
+  }
+
+  /* Semantic interactive cursors across all controls (Tailwind v4 resets button cursor to default) */
+  button:not(:disabled),
+  a[href],
+  summary,
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="color"]:not(:disabled),
+  input[type="file"]:not(:disabled),
+  label:has(input[type="checkbox"]:not(:disabled)),
+  label:has(input[type="radio"]:not(:disabled)),
+  label:has(input[type="color"]:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
   }
 
   /* Sleek minimal scrollbars across macOS WebKit & Windows WebView2 */
@@ -310,13 +350,109 @@ html.dark[data-accent="slate"] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Keep table headers and numeric cells crisp on a single line */
+/* Studio Ledger unified table system — identical typography, padding, header tint & row rhythm across all views */
 table th {
   white-space: nowrap;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 table td.tabular-nums {
   white-space: nowrap;
+}
+
+.atelier-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.8125rem; /* 13px */
+  line-height: 1.45;
+}
+
+.atelier-table thead tr {
+  background-color: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
+  border-bottom: 1px solid var(--border);
+}
+
+.atelier-table thead th {
+  padding: 0.65rem 0.95rem;
+  font-size: 0.71875rem; /* 11.5px */
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.atelier-table tbody tr {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  transition: background-color 120ms ease;
+}
+
+.atelier-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.atelier-table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 58%, transparent);
+}
+
+.atelier-table tbody td {
+  padding: 0.72rem 0.95rem;
+}
+
+.atelier-table thead th.text-center,
+.atelier-table tbody td.text-center {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+/* Modal & embedded sub-tables — matching Studio Ledger language at compact scale */
+.atelier-table-sm {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.78125rem; /* 12.5px */
+  line-height: 1.4;
+}
+
+.atelier-table-sm thead tr {
+  background-color: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
+  border-bottom: 1px solid var(--border);
+}
+
+.atelier-table-sm thead th {
+  padding: 0.52rem 0.8rem;
+  font-size: 0.6875rem; /* 11px */
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.atelier-table-sm tbody tr {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  transition: background-color 120ms ease;
+}
+
+.atelier-table-sm tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.atelier-table-sm tbody tr:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 52%, transparent);
+}
+
+.atelier-table-sm tbody td {
+  padding: 0.56rem 0.8rem;
+}
+
+/* Whisper-soft elevation for elevated surface sheets on the warm pearl canvas */
+.atelier-sheet,
+main section.bg-surface,
+main dl.bg-surface,
+main div.rounded-xl.bg-surface.border,
+main div.rounded-2xl.bg-surface.border {
+  box-shadow: var(--shadow-card);
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 @media print {
@@ -352,18 +488,25 @@ html[data-density="compact"] table td {
   font-size: 0.78rem !important;
 }
 
-/* Unified shadcn-style primary button */
+/* Unified Parisian tactile primary button */
 .btn-accent {
   background-color: var(--accent);
   color: var(--accent-fg);
   border: 1px solid transparent;
-  transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 2px rgba(42, 24, 30, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition:
+    background-color 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 180ms ease,
+    opacity 140ms ease;
 }
 .btn-accent:hover:not(:disabled) {
   background-color: var(--accent-hover);
+  box-shadow: 0 2px 6px rgba(42, 24, 30, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .btn-accent:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: scale(0.975);
 }
 .text-accent {
   color: var(--accent-text);

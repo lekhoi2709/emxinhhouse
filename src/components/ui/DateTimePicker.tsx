@@ -205,7 +205,7 @@ export function DateTimePicker({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border-strong bg-surface px-3 text-left text-xs shadow-2xs transition-colors hover:bg-surface-hover focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 ${
+        className={`flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-border-strong/90 bg-surface px-3 text-left text-xs shadow-2xs transition-colors hover:bg-surface-hover focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 ${
           display ? "text-foreground" : "text-muted"
         }`}
       >
@@ -244,27 +244,31 @@ export function DateTimePicker({
         createPortal(
           <div
             ref={popoverRef}
-            style={{ top: `${popoverPos.top}px`, left: `${popoverPos.left}px` }}
+            style={{
+              top: `${popoverPos.top}px`,
+              left: `${popoverPos.left}px`,
+              boxShadow: "var(--shadow-modal)",
+            }}
             onMouseDown={(e) => e.stopPropagation()}
-            className="animate-modal-in fixed z-[75] w-[264px] rounded-lg border border-border bg-surface p-3 shadow-xl"
+            className="animate-modal-in fixed z-[75] w-[268px] rounded-2xl border border-border/90 bg-surface p-3.5"
           >
             {/* Month Header */}
             <div className="mb-2 flex items-center justify-between">
               <button
                 type="button"
                 onClick={prevMonth}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border/80 text-subtle hover:bg-surface-hover hover:text-foreground"
                 aria-label="Previous month"
               >
                 <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
-              <span className="text-xs font-medium capitalize text-foreground">
+              <span className="font-display text-[13px] font-medium capitalize text-foreground">
                 {monthLabel}
               </span>
               <button
                 type="button"
                 onClick={nextMonth}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border text-subtle hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border/80 text-subtle hover:bg-surface-hover hover:text-foreground"
                 aria-label="Next month"
               >
                 <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -296,7 +300,7 @@ export function DateTimePicker({
                     key={idx}
                     type="button"
                     onClick={() => emitDate(viewYear, viewMonth, day)}
-                    className={`inline-flex h-7 w-full items-center justify-center rounded-md text-xs transition-colors ${
+                    className={`inline-flex h-7 w-full items-center justify-center rounded-lg text-xs transition-colors ${
                       isSelected
                         ? "btn-accent font-medium"
                         : isToday
@@ -319,7 +323,7 @@ export function DateTimePicker({
                     type="time"
                     value={timeStr}
                     onChange={(e) => handleTimeChange(e.target.value)}
-                    className="h-7 rounded-md border border-border-strong bg-surface px-1.5 font-mono text-xs text-foreground outline-none focus:border-accent"
+                    className="h-7 rounded-lg border border-border-strong/90 bg-surface px-1.5 font-mono text-xs text-foreground outline-none focus:border-accent"
                   />
                 </div>
               ) : (
@@ -330,7 +334,7 @@ export function DateTimePicker({
                 <button
                   type="button"
                   onClick={selectNow}
-                  className="inline-flex h-7 items-center rounded-md border border-border-strong bg-surface px-2 text-[11px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                  className="inline-flex h-7 items-center rounded-lg border border-border-strong/90 bg-surface px-2.5 text-[11px] font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
                 >
                   {mode === "date"
                     ? lang === "en"
@@ -344,7 +348,7 @@ export function DateTimePicker({
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="btn-accent inline-flex h-7 items-center rounded-md px-2 text-[11px] font-medium"
+                    className="btn-accent inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-medium"
                   >
                     {lang === "en" ? "Done" : "Xong"}
                   </button>

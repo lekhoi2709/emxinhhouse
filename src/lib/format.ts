@@ -107,10 +107,10 @@ export const ORDER_STATUS_LABEL: Record<string, string> = {
 };
 
 export const ORDER_STATUS_CLASS: Record<string, string> = {
-  ordered: "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60",
-  in_transit: "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60",
-  received: "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60",
-  cancelled: "bg-surface-subtle text-muted border-border",
+  ordered: "bg-amber-50/75 text-amber-800 border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/55",
+  in_transit: "bg-sky-50/75 text-sky-800 border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/55",
+  received: "bg-emerald-50/75 text-emerald-800 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/55",
+  cancelled: "bg-surface-subtle/80 text-muted border-border/80",
 };
 
 export const PLATFORM_LABEL: Record<string, string> = {

@@ -44,7 +44,7 @@ export function TableLayoutPicker({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex ${heightCls} items-center gap-1.5 rounded-md border border-border-strong bg-surface text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground`}
+        className={`inline-flex ${heightCls} items-center gap-1.5 rounded-lg border border-border-strong/90 bg-surface text-xs font-medium text-subtle shadow-2xs transition-colors hover:bg-surface-hover hover:text-foreground`}
       >
         <Columns3 className="h-3.5 w-3.5" strokeWidth={1.75} />
         <span>{btnText}</span>
@@ -57,7 +57,10 @@ export function TableLayoutPicker({
       </button>
 
       {open && (
-        <div className="absolute right-0 z-40 mt-1.5 w-64 rounded-lg border border-border bg-surface p-2 shadow-xl">
+        <div
+          style={{ boxShadow: "var(--shadow-modal)" }}
+          className="absolute right-0 z-40 mt-1.5 w-64 rounded-2xl border border-border/90 bg-surface p-2.5"
+        >
           <div className="mb-1.5 flex items-center justify-between px-1.5">
             <span className="text-[11px] font-medium text-muted">
               {lang === "en" ? "Visibility, order & width" : "Hiện / ẩn & thứ tự cột"}
@@ -348,13 +351,15 @@ export function ResizableTh({
         className={`group/th relative select-none whitespace-nowrap font-medium transition-colors ${alignClass} ${className} ${
           isSelfDragging ? "opacity-45" : ""
         } ${
-          sortable ? "hover:text-foreground" : ""
+          sortable
+            ? "cursor-pointer hover:text-foreground"
+            : "cursor-grab active:cursor-grabbing"
         } data-[col-drop=left]:bg-accent-soft data-[col-drop=left]:shadow-[inset_2px_0_0_var(--accent)] data-[col-drop=right]:bg-accent-soft data-[col-drop=right]:shadow-[inset_-2px_0_0_var(--accent)]`}
       >
         <span
           className={`inline-flex max-w-full items-center gap-1 ${
-            sortable ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"
-          } ${column.align === "right" ? "flex-row-reverse" : ""}`}
+            column.align === "right" ? "flex-row-reverse" : ""
+          }`}
         >
           <GripVertical
             className="h-3 w-3 shrink-0 text-muted opacity-0 transition-opacity group-hover/th:opacity-100"

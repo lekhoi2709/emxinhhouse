@@ -26,23 +26,23 @@ export function StatsStrip({ items, columns }: StatsStripProps) {
 
   return (
     <dl
-      className={`grid overflow-hidden rounded-xl border border-border bg-surface divide-border ${gridClass}`}
+      className={`atelier-sheet grid overflow-hidden rounded-2xl border border-border/90 bg-surface divide-border/75 ${gridClass}`}
     >
       {items.map((item, idx) => (
-        <div key={idx} className="min-w-0 px-4 py-3.5">
-          <dt className="flex items-center justify-between gap-2 text-xs text-muted">
+        <div key={idx} className="min-w-0 px-5 py-4">
+          <dt className="flex items-center justify-between gap-2 text-[11.5px] font-medium text-muted">
             <span className="truncate">{item.label}</span>
-            {item.icon ? <span className="shrink-0">{item.icon}</span> : null}
+            {item.icon ? <span className="shrink-0 opacity-80">{item.icon}</span> : null}
           </dt>
           <dd
-            className={`mt-1 truncate text-xl font-semibold tracking-tight tabular-nums ${
+            className={`mt-1.5 truncate text-[22px] font-semibold tracking-tight tabular-nums ${
               item.valueClassName ?? "text-foreground"
             }`}
           >
             {item.value}
           </dd>
           {item.sub ? (
-            <p className="mt-0.5 truncate text-[11px] text-muted tabular-nums">
+            <p className="mt-1 truncate text-[11.5px] text-muted tabular-nums">
               {item.sub}
             </p>
           ) : null}

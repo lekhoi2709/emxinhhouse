@@ -81,7 +81,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               return (
                 <div
                   key={t.id}
-                  className="animate-toast-in pointer-events-auto flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3.5 py-2.5 text-xs text-foreground shadow-lg"
+                  style={{ boxShadow: "var(--shadow-modal)" }}
+                  className="animate-toast-in pointer-events-auto flex items-center gap-2.5 rounded-xl border border-border/90 bg-surface px-4 py-3 text-xs text-foreground"
                 >
                   <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} strokeWidth={1.85} />
                   <span className="min-w-0 flex-1 leading-snug">{t.message}</span>
@@ -89,7 +90,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => dismiss(t.id)}
                     aria-label="Dismiss"
-                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
                   >
                     <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                   </button>

@@ -66,13 +66,14 @@ export function Modal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className={`animate-modal-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl ${SIZE_CLASS[size]}`}
+        style={{ boxShadow: "var(--shadow-modal)" }}
+        className={`animate-modal-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl border border-border/90 bg-surface ${SIZE_CLASS[size]}`}
       >
         {(title || headerActions) && (
-          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-3.5">
+          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border/80 px-6 py-4">
             <div className="min-w-0">
               {title && (
-                <div className="text-sm font-semibold text-foreground">
+                <div className="font-display text-[17px] font-medium leading-snug text-foreground">
                   {title}
                 </div>
               )}
@@ -86,7 +87,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label={closeLabel}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>

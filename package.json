@@ -13,6 +13,8 @@
     "build:dmg": "pnpm tauri build --bundles app && ./scripts/build-macos-dmg.sh"
   },
   "dependencies": {
+    "@fontsource-variable/lora": "^6.0.2",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
     "@tauri-apps/api": "^2.5.0",
     "lucide-react": "^1.96.0",
     "react": "^19.0.0",

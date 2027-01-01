@@ -205,7 +205,7 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
     >
       {/* Dimmed backdrop with smooth animated SVG spotlight cutout */}
       <svg
-        className="pointer-events-auto fixed inset-0 h-full w-full"
+        className="pointer-events-auto fixed inset-0 h-full w-full cursor-pointer"
         onClick={finish}
       >
         <defs>
@@ -252,9 +252,10 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
           top: `${cardTop}px`,
           left: `${cardLeft}px`,
           width: `${cardW}px`,
+          boxShadow: "var(--shadow-modal)",
         }}
         onClick={(e) => e.stopPropagation()}
-        className="fixed rounded-xl border border-border bg-surface p-4 shadow-2xl transition-all duration-300 ease-out"
+        className="fixed rounded-2xl border border-border/90 bg-surface p-5 transition-all duration-300 ease-out"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-accent">
@@ -267,16 +268,16 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
             type="button"
             onClick={finish}
             aria-label="Close"
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
         </div>
 
-        <h3 className="mt-2 text-sm font-semibold text-foreground">
+        <h3 className="font-display mt-2 text-[15.5px] font-medium text-foreground">
           {lang === "en" ? step.titleEn : step.titleVi}
         </h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted">
+        <p className="mt-1.5 text-xs leading-relaxed text-muted">
           {lang === "en" ? step.descEn : step.descVi}
         </p>
 
@@ -303,7 +304,7 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
               <button
                 type="button"
                 onClick={() => setStepIdx((s) => s - 1)}
-                className="inline-flex h-7 items-center gap-0.5 rounded-md border border-border-strong bg-surface px-2 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-7 items-center gap-0.5 rounded-lg border border-border-strong/90 bg-surface px-2.5 text-xs font-medium text-subtle hover:bg-surface-hover hover:text-foreground"
               >
                 <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {lang === "en" ? "Back" : "Trước"}
@@ -312,7 +313,7 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
               <button
                 type="button"
                 onClick={finish}
-                className="inline-flex h-7 items-center rounded-md px-2 text-xs text-muted hover:bg-surface-hover hover:text-foreground"
+                className="inline-flex h-7 items-center rounded-lg px-2 text-xs text-muted hover:bg-surface-hover hover:text-foreground"
               >
                 {lang === "en" ? "Skip" : "Bỏ qua"}
               </button>
@@ -322,7 +323,7 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
               <button
                 type="button"
                 onClick={finish}
-                className="btn-accent inline-flex h-7 items-center rounded-md px-3 text-xs font-medium"
+                className="btn-accent inline-flex h-7 items-center rounded-lg px-3 text-xs font-medium"
               >
                 {lang === "en" ? "Done" : "Hoàn tất"}
               </button>
@@ -330,7 +331,7 @@ export function CoachMarks({ open, onClose }: CoachMarksProps) {
               <button
                 type="button"
                 onClick={() => setStepIdx((s) => s + 1)}
-                className="btn-accent inline-flex h-7 items-center gap-0.5 rounded-md px-2.5 text-xs font-medium"
+                className="btn-accent inline-flex h-7 items-center gap-0.5 rounded-lg px-2.5 text-xs font-medium"
               >
                 {lang === "en" ? "Next" : "Tiếp"}
                 <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />

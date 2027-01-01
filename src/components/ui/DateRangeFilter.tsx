@@ -69,7 +69,7 @@ export function DateRangeFilter({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div
-        className={`inline-flex ${hCls} items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs`}
+        className={`inline-flex ${hCls} items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs`}
       >
         {presets.map((p) => {
           const active = value.preset === p.id;
@@ -78,9 +78,9 @@ export function DateRangeFilter({
               key={p.id}
               type="button"
               onClick={() => selectPreset(p.id)}
-              className={`inline-flex h-full items-center gap-1 rounded-[5px] px-2.5 font-medium transition-colors ${
+              className={`inline-flex h-full items-center gap-1 rounded-lg px-2.5 font-medium transition-all ${
                 active
-                  ? "bg-surface text-foreground shadow-2xs"
+                  ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
                   : "text-muted hover:text-foreground"
               }`}
             >
@@ -105,7 +105,7 @@ export function DateRangeFilter({
                 to: value.to,
               })
             }
-            className={`${hCls} rounded-md border border-border-strong bg-surface px-2 text-xs tabular-nums text-foreground outline-none focus:border-accent`}
+            className={`${hCls} rounded-lg border border-border-strong/90 bg-surface px-2.5 text-xs tabular-nums text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/15`}
           />
           <span className="text-muted">→</span>
           <input
@@ -118,7 +118,7 @@ export function DateRangeFilter({
                 to: e.target.value || null,
               })
             }
-            className={`${hCls} rounded-md border border-border-strong bg-surface px-2 text-xs tabular-nums text-foreground outline-none focus:border-accent`}
+            className={`${hCls} rounded-lg border border-border-strong/90 bg-surface px-2.5 text-xs tabular-nums text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/15`}
           />
         </div>
       )}

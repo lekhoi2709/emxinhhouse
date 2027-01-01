@@ -427,7 +427,8 @@ export function CommandPalette({
       aria-label="Command palette"
     >
       <div
-        className="animate-modal-in w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
+        style={{ boxShadow: "var(--shadow-modal)" }}
+        className="animate-modal-in w-full max-w-lg overflow-hidden rounded-2xl border border-border/90 bg-surface"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >

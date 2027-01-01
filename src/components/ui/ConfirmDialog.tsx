@@ -48,12 +48,12 @@ export function ConfirmDialog({
     >
       <div className="text-xs leading-relaxed text-subtle">{description}</div>
 
-      <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
+      <div className="mt-5 flex justify-end gap-2 border-t border-border/80 pt-4">
         <button
           type="button"
           disabled={busy}
           onClick={onClose}
-          className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
+          className="inline-flex h-9 items-center rounded-lg border border-border-strong/90 bg-surface px-3.5 text-xs font-medium text-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-50"
         >
           {cancelLabel ?? (lang === "en" ? "Cancel" : "Huỷ")}
         </button>
@@ -63,8 +63,8 @@ export function ConfirmDialog({
           onClick={() => void onConfirm()}
           className={
             tone === "danger"
-              ? "inline-flex h-8 items-center rounded-md bg-rose-600 px-3.5 text-xs font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-500"
-              : "btn-accent inline-flex h-8 items-center rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+              ? "inline-flex h-9 items-center rounded-lg bg-rose-600 px-4 text-xs font-medium text-white shadow-xs transition-colors hover:bg-rose-700 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-500"
+              : "btn-accent inline-flex h-9 items-center rounded-lg px-4 text-xs font-medium disabled:opacity-50"
           }
         >
           {busy

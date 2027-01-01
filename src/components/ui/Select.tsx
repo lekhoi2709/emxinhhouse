@@ -17,7 +17,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       <div className="relative w-full">
         <select
           ref={ref}
-          className={`w-full appearance-none rounded-md border border-border-strong bg-surface text-foreground shadow-2xs outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50 ${sizeClass} ${className}`}
+          className={`w-full appearance-none rounded-lg border border-border-strong/90 bg-surface text-foreground shadow-2xs outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-50 ${sizeClass} ${className}`}
           {...props}
         >
           {children}
