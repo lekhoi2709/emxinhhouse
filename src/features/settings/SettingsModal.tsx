@@ -5,6 +5,7 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
   Database,
   Download,
   FolderOpen,
@@ -177,6 +178,7 @@ export function SettingsModal({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [customColorsExpanded, setCustomColorsExpanded] = useState(false);
 
   const [appVersion, setAppVersion] = useState<string>("");
   const [updateChecking, setUpdateChecking] = useState(false);
@@ -190,6 +192,7 @@ export function SettingsModal({
     setColorsDraft(prefs.presetColors.join(", "));
   }, [prefs.presetSizes, prefs.presetColors]);
 
+  // Reset transient feedback on open (zero IPC calls here so the open animation stays 60fps!)
   useEffect(() => {
     if (!open) return;
     if (!workspaceConfigured) {
@@ -199,14 +202,22 @@ export function SettingsModal({
     setError(null);
     setConfirmRestore(null);
     setUpdateError(null);
-    void refreshStorage();
-    void getAppVersion()
-      .then((v) => setAppVersion(v))
-      .catch(() => {});
   }, [open, workspaceConfigured]);
 
+  // Load workspace status & disk backup list ONLY when the Storage tab is actually open
   useEffect(() => {
-    if (!open) return;
+    if (!open || tab !== "storage") return;
+    void refreshStorage();
+  }, [open, tab]);
+
+  // Load app version & attach updater listener ONLY when the Updates tab is open
+  useEffect(() => {
+    if (!open || tab !== "updates") return;
+    if (!appVersion) {
+      void getAppVersion()
+        .then((v) => setAppVersion(v))
+        .catch(() => {});
+    }
     let active = true;
     let unlisten: (() => void) | null = null;
     void listenUpdateProgress((ev) => {
@@ -219,7 +230,7 @@ export function SettingsModal({
       active = false;
       unlisten?.();
     };
-  }, [open]);
+  }, [open, tab, appVersion]);
 
   useEffect(() => {
     if (!open) return;
@@ -673,21 +684,58 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                {/* Full Custom Color Pickers (per active Light / Dark mode) */}
+                {/* Full Custom Color Pickers — lazily mounted on expand to avoid 6x macOS NSColorWell mount stall */}
                 <div className="py-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[13px] font-medium text-foreground">
-                        {lang === "en"
-                          ? `Custom colors (${activeColorMode === "dark" ? "Dark" : "Light"} mode)`
-                          : `Tự phối màu (${activeColorMode === "dark" ? "Chế độ Tối" : "Chế độ Sáng"})`}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {lang === "en"
-                          ? "Pick your own primary, background, card, secondary, and sidebar colors."
-                          : "Tuỳ chọn riêng màu chủ đạo, nền chính, thẻ, màu phụ và thanh menu."}
-                      </p>
-                    </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCustomColorsExpanded((v) => !v)}
+                      aria-expanded={customColorsExpanded}
+                      className="group flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-foreground group-hover:text-accent">
+                          {lang === "en"
+                            ? `Custom colors (${activeColorMode === "dark" ? "Dark" : "Light"} mode)`
+                            : `Tự phối màu (${activeColorMode === "dark" ? "Chế độ Tối" : "Chế độ Sáng"})`}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {lang === "en"
+                            ? "Pick your own primary, background, card, secondary, and sidebar colors."
+                            : "Tuỳ chọn riêng màu chủ đạo, nền chính, thẻ, màu phụ và thanh menu."}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="hidden items-center -space-x-1 sm:inline-flex">
+                          {customColorFields.map((field) => (
+                            <span
+                              key={field.key}
+                              style={{
+                                backgroundColor: activeCustom[field.key] ?? field.fallback,
+                              }}
+                              className="h-3.5 w-3.5 rounded-full border border-border-strong/90"
+                            />
+                          ))}
+                        </span>
+                        <span className="inline-flex h-7 items-center gap-1 rounded-md border border-border-strong bg-surface px-2.5 text-[11px] font-medium text-subtle transition-colors group-hover:bg-surface-hover group-hover:text-foreground">
+                          <span>
+                            {customColorsExpanded
+                              ? lang === "en"
+                                ? "Hide"
+                                : "Thu gọn"
+                              : lang === "en"
+                                ? "Customize"
+                                : "Tuỳ chỉnh"}
+                          </span>
+                          <ChevronDown
+                            className={`h-3 w-3 transition-transform duration-150 ${
+                              customColorsExpanded ? "rotate-180" : ""
+                            }`}
+                            strokeWidth={2}
+                          />
+                        </span>
+                      </div>
+                    </button>
                     {hasCustomColors && (
                       <button
                         type="button"
@@ -700,53 +748,55 @@ export function SettingsModal({
                     )}
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {customColorFields.map((field) => {
-                      const val = activeCustom[field.key];
-                      const displayHex = val ?? field.fallback;
-                      return (
-                        <div
-                          key={field.key}
-                          className="flex h-10 items-center justify-between gap-2 rounded-md border border-border bg-surface px-2.5 text-xs"
-                        >
-                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-                            <input
-                              type="color"
-                              value={displayHex}
-                              onChange={(e) =>
-                                updateCustomColor(
-                                  activeColorMode,
-                                  field.key,
-                                  e.target.value
-                                )
-                              }
-                              className="h-5 w-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-[11.5px] font-medium text-foreground">
-                                {field.label}
-                              </p>
-                              <p className="font-mono text-[10px] uppercase text-muted">
-                                {val ?? (lang === "en" ? "Auto" : "Mặc định")}
-                              </p>
-                            </div>
-                          </label>
-                          {val && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateCustomColor(activeColorMode, field.key, undefined)
-                              }
-                              title={lang === "en" ? "Reset" : "Đặt lại"}
-                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-foreground"
-                            >
-                              <X className="h-3 w-3" strokeWidth={2} />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {customColorsExpanded && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {customColorFields.map((field) => {
+                        const val = activeCustom[field.key];
+                        const displayHex = val ?? field.fallback;
+                        return (
+                          <div
+                            key={field.key}
+                            className="flex h-10 items-center justify-between gap-2 rounded-md border border-border bg-surface px-2.5 text-xs"
+                          >
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                              <input
+                                type="color"
+                                value={displayHex}
+                                onChange={(e) =>
+                                  updateCustomColor(
+                                    activeColorMode,
+                                    field.key,
+                                    e.target.value
+                                  )
+                                }
+                                className="h-5 w-5 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-[11.5px] font-medium text-foreground">
+                                  {field.label}
+                                </p>
+                                <p className="font-mono text-[10px] uppercase text-muted">
+                                  {val ?? (lang === "en" ? "Auto" : "Mặc định")}
+                                </p>
+                              </div>
+                            </label>
+                            {val && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateCustomColor(activeColorMode, field.key, undefined)
+                                }
+                                title={lang === "en" ? "Reset" : "Đặt lại"}
+                                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-foreground"
+                              >
+                                <X className="h-3 w-3" strokeWidth={2} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Language */}
