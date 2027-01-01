@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Sqlite, SqlitePool, Transaction};
 
 use crate::domain::AppError;
@@ -141,6 +141,156 @@ pub async fn list_inventory(
         items: rows,
         summary,
     })
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct AdjustStockInput {
+    pub variant_id: i64,
+    /// `"delta"` (add/subtract quantity) or `"set_exact"` (stocktake target count)
+    pub mode: String,
+    pub value: i64,
+    /// `"STOCKTAKE_ADJUST"` | `"RETURN_CUSTOMER"` | `"SAMPLE_LIVE"` | `"DAMAGED"`
+    pub reason: String,
+    pub note: Option<String>,
+}
+
+/// Applies a manual inventory adjustment (stocktake, customer return, live sample, damaged item)
+/// atomically and appends an immutable entry to `stock_movements`.
+pub async fn adjust_stock(
+    pool: &SqlitePool,
+    input: AdjustStockInput,
+) -> Result<StockMovementView, AppError> {
+    let reason = match input.reason.trim().to_uppercase().as_str() {
+        "STOCKTAKE_ADJUST" => "STOCKTAKE_ADJUST",
+        "RETURN_CUSTOMER" => "RETURN_CUSTOMER",
+        "SAMPLE_LIVE" => "SAMPLE_LIVE",
+        "DAMAGED" => "DAMAGED",
+        other => {
+            return Err(AppError::Validation(format!(
+                "Lý do điều chỉnh không hợp lệ: {other}"
+            )));
+        }
+    };
+
+    let mode = input.mode.trim().to_lowercase();
+    if mode != "delta" && mode != "set_exact" {
+        return Err(AppError::Validation(
+            "Chế độ điều chỉnh phải là 'delta' hoặc 'set_exact'".into(),
+        ));
+    }
+
+    let mut tx = pool.begin().await?;
+
+    let info = sqlx::query_as::<_, (String, String, String, i64, Option<i64>)>(
+        r#"
+        SELECT p.name, v.color, v.size, v.stock_qty, v.last_unit_cost_vnd
+        FROM product_variants v
+        JOIN products p ON p.id = v.product_id
+        WHERE v.id = ?
+        "#,
+    )
+    .bind(input.variant_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("Không tìm thấy SKU #{}", input.variant_id)))?;
+
+    let (product_name, color, size, current_stock, unit_cost) = info;
+
+    let delta = if mode == "set_exact" {
+        if input.value < 0 {
+            return Err(AppError::Validation(
+                "Tồn kho kiểm đếm không được âm".into(),
+            ));
+        }
+        input.value - current_stock
+    } else {
+        input.value
+    };
+
+    if delta == 0 {
+        return Err(AppError::Validation(
+            "Số lượng thay đổi bằng 0 — không có gì để cập nhật".into(),
+        ));
+    }
+
+    let next_stock = current_stock + delta;
+    if next_stock < 0 {
+        return Err(AppError::Validation(format!(
+            "Tồn kho '{product_name}' ({color}/{size}) hiện chỉ còn {current_stock}, không thể trừ {}.",
+            -delta
+        )));
+    }
+
+    sqlx::query(
+        "UPDATE product_variants SET stock_qty = ?, updated_at = datetime('now') WHERE id = ?",
+    )
+    .bind(next_stock)
+    .bind(input.variant_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let movement_type = if delta > 0 { "in" } else { "out" };
+    let default_note = match reason {
+        "STOCKTAKE_ADJUST" => format!("Kiểm kho: {current_stock} → {next_stock}"),
+        "RETURN_CUSTOMER" => "Khách đổi / trả hàng nhập lại kho".to_string(),
+        "SAMPLE_LIVE" => "Xuất hàng mẫu / chụp ảnh / live".to_string(),
+        "DAMAGED" => "Ghi nhận hàng lỗi / hỏng".to_string(),
+        _ => "Điều chỉnh tồn kho".to_string(),
+    };
+    let note_text = input
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from)
+        .unwrap_or(default_note);
+
+    let movement_id = sqlx::query_scalar::<_, i64>(
+        r#"
+        INSERT INTO stock_movements (
+            variant_id, movement_type, reason, qty_delta, unit_cost_vnd, ref_type, ref_id, note
+        )
+        VALUES (?, ?, ?, ?, ?, 'manual_adjust', NULL, ?)
+        RETURNING id
+        "#,
+    )
+    .bind(input.variant_id)
+    .bind(movement_type)
+    .bind(reason)
+    .bind(delta)
+    .bind(unit_cost)
+    .bind(&note_text)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    sqlx::query_as::<_, StockMovementView>(
+        r#"
+        SELECT
+            m.id,
+            m.variant_id,
+            p.name AS product_name,
+            v.color,
+            v.size,
+            m.movement_type,
+            m.reason,
+            m.qty_delta,
+            m.unit_cost_vnd,
+            m.ref_type,
+            m.ref_id,
+            m.note,
+            m.created_at
+        FROM stock_movements m
+        JOIN product_variants v ON v.id = m.variant_id
+        JOIN products p ON p.id = v.product_id
+        WHERE m.id = ?
+        "#,
+    )
+    .bind(movement_id)
+    .fetch_one(pool)
+    .await
+    .map_err(Into::into)
 }
 
 /// Lists immutable stock movement ledger entries (newest first), optionally scoped to one SKU.

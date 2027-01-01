@@ -362,14 +362,256 @@ pub async fn void_sale(
     get_sale_detail(pool, sales_order_id).await
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReturnOrExchangeSaleItemInput {
+    pub sales_order_id: i64,
+    pub sale_item_id: i64,
+    pub return_qty: i64,
+    /// If `Some(variant_id)`, swaps the returned item with the replacement SKU (e.g. size exchange).
+    /// If `None`, performs a partial item return & refund adjustment.
+    pub exchange_variant_id: Option<i64>,
+    pub exchange_unit_price_vnd: Option<i64>,
+    pub note: Option<String>,
+}
+
+/// Processes a partial item return or direct size/color exchange on a completed sale order.
+/// Restores returned stock, deducts exchanged stock (if any), recalculates order totals/profit,
+/// and records immutable `stock_movements` entries in a single atomic transaction.
+pub async fn return_or_exchange_sale_item(
+    pool: &SqlitePool,
+    input: ReturnOrExchangeSaleItemInput,
+) -> Result<SaleOrderDetail, AppError> {
+    if input.return_qty <= 0 {
+        return Err(AppError::Validation(
+            "Số lượng đổi/trả phải lớn hơn 0".into(),
+        ));
+    }
+
+    let mut tx = pool.begin().await?;
+
+    let order_row = sqlx::query_as::<_, (String, i64)>(
+        "SELECT status, discount_vnd FROM sales_orders WHERE id = ?",
+    )
+    .bind(input.sales_order_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| {
+        AppError::NotFound(format!("Không tìm thấy phiếu bán #{}", input.sales_order_id))
+    })?;
+
+    if order_row.0 != "completed" {
+        return Err(AppError::Validation(
+            "Chỉ có thể đổi/trả hàng trên phiếu bán đang hoàn tất".into(),
+        ));
+    }
+    let current_discount = order_row.1;
+
+    let item_row = sqlx::query_as::<_, (i64, i64, i64, i64)>(
+        r#"
+        SELECT variant_id, qty, unit_sale_price_vnd, unit_cost_vnd_snapshot
+        FROM sales_order_items
+        WHERE id = ? AND sales_order_id = ?
+        "#,
+    )
+    .bind(input.sale_item_id)
+    .bind(input.sales_order_id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::NotFound("Không tìm thấy dòng sản phẩm trong phiếu bán".into()))?;
+
+    let (orig_variant_id, orig_qty, orig_price, orig_cost) = item_row;
+    if input.return_qty > orig_qty {
+        return Err(AppError::Validation(format!(
+            "Số lượng đổi/trả ({}) vượt quá số lượng đã mua ({orig_qty})",
+            input.return_qty
+        )));
+    }
+
+    if input.exchange_variant_id == Some(orig_variant_id) {
+        return Err(AppError::Validation(
+            "Vui lòng chọn biến thể (màu/size) khác với sản phẩm đang đổi".into(),
+        ));
+    }
+
+    let custom_note = input
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    // 1. Restore returned units to original variant
+    sqlx::query(
+        "UPDATE product_variants SET stock_qty = stock_qty + ?, updated_at = datetime('now') WHERE id = ?",
+    )
+    .bind(input.return_qty)
+    .bind(orig_variant_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let return_note = match (input.exchange_variant_id, custom_note) {
+        (Some(_), Some(n)) => format!("Khách đổi hàng phiếu #{}: {n}", input.sales_order_id),
+        (Some(_), None) => format!("Khách đổi size/mẫu phiếu #{} — nhập lại kho", input.sales_order_id),
+        (None, Some(n)) => format!("Khách trả hàng phiếu #{}: {n}", input.sales_order_id),
+        (None, None) => format!("Khách trả hàng phiếu #{} — nhập lại kho", input.sales_order_id),
+    };
+
+    sqlx::query(
+        r#"
+        INSERT INTO stock_movements (
+            variant_id, movement_type, reason, qty_delta, unit_cost_vnd, ref_type, ref_id, note
+        )
+        VALUES (?, 'in', 'RETURN_CUSTOMER', ?, ?, 'sales_order', ?, ?)
+        "#,
+    )
+    .bind(orig_variant_id)
+    .bind(input.return_qty)
+    .bind(orig_cost)
+    .bind(input.sales_order_id)
+    .bind(&return_note)
+    .execute(&mut *tx)
+    .await?;
+
+    // 2. Reduce or remove original sale line
+    if input.return_qty == orig_qty {
+        sqlx::query("DELETE FROM sales_order_items WHERE id = ?")
+            .bind(input.sale_item_id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        sqlx::query("UPDATE sales_order_items SET qty = qty - ? WHERE id = ?")
+            .bind(input.return_qty)
+            .bind(input.sale_item_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    // 3. If exchanging for another SKU, atomically deduct new SKU stock and append sale line
+    if let Some(new_variant_id) = input.exchange_variant_id {
+        let new_info = sqlx::query_as::<_, (String, String, String, i64, Option<i64>, Option<i64>)>(
+            r#"
+            SELECT p.name, v.color, v.size, v.stock_qty, v.last_unit_cost_vnd, v.default_sale_price_vnd
+            FROM product_variants v
+            JOIN products p ON p.id = v.product_id
+            WHERE v.id = ?
+            "#,
+        )
+        .bind(new_variant_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Không tìm thấy SKU đổi #{new_variant_id}")))?;
+
+        let (ex_name, ex_color, ex_size, ex_stock, ex_cost, ex_default_price) = new_info;
+        if ex_stock < input.return_qty {
+            return Err(AppError::Validation(format!(
+                "Không đủ tồn kho cho '{}' ({}/{}) để đổi: cần {}, hiện còn {ex_stock}.",
+                ex_name, ex_color, ex_size, input.return_qty
+            )));
+        }
+
+        let res = sqlx::query(
+            "UPDATE product_variants SET stock_qty = stock_qty - ?, updated_at = datetime('now') WHERE id = ? AND stock_qty >= ?",
+        )
+        .bind(input.return_qty)
+        .bind(new_variant_id)
+        .bind(input.return_qty)
+        .execute(&mut *tx)
+        .await?;
+
+        if res.rows_affected() == 0 {
+            return Err(AppError::Validation(format!(
+                "Tồn kho '{}' ({}/{}) vừa thay đổi và không đủ để đổi.",
+                ex_name, ex_color, ex_size
+            )));
+        }
+
+        let ex_unit_price = input
+            .exchange_unit_price_vnd
+            .unwrap_or_else(|| ex_default_price.unwrap_or(orig_price))
+            .max(0);
+        let ex_unit_cost = ex_cost.unwrap_or(0);
+
+        sqlx::query(
+            r#"
+            INSERT INTO sales_order_items (
+                sales_order_id, variant_id, qty, unit_sale_price_vnd, unit_cost_vnd_snapshot
+            )
+            VALUES (?, ?, ?, ?, ?)
+            "#,
+        )
+        .bind(input.sales_order_id)
+        .bind(new_variant_id)
+        .bind(input.return_qty)
+        .bind(ex_unit_price)
+        .bind(ex_unit_cost)
+        .execute(&mut *tx)
+        .await?;
+
+        let out_note = match custom_note {
+            Some(n) => format!("Xuất đổi hàng phiếu #{}: {n}", input.sales_order_id),
+            None => format!("Xuất đổi size/mẫu phiếu #{}", input.sales_order_id),
+        };
+
+        sqlx::query(
+            r#"
+            INSERT INTO stock_movements (
+                variant_id, movement_type, reason, qty_delta, unit_cost_vnd, ref_type, ref_id, note
+            )
+            VALUES (?, 'out', 'SALE_OFFLINE', ?, ?, 'sales_order', ?, ?)
+            "#,
+        )
+        .bind(new_variant_id)
+        .bind(-input.return_qty)
+        .bind(ex_unit_cost)
+        .bind(input.sales_order_id)
+        .bind(&out_note)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    // 4. Recompute order subtotal, discount, total, and void automatically if 0 items remain
+    let (remaining_count, new_subtotal): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT COUNT(*), COALESCE(SUM(qty * unit_sale_price_vnd), 0)
+        FROM sales_order_items
+        WHERE sales_order_id = ?
+        "#,
+    )
+    .bind(input.sales_order_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if remaining_count == 0 {
+        sqlx::query("UPDATE sales_orders SET status = 'voided', total_vnd = 0, discount_vnd = 0 WHERE id = ?")
+            .bind(input.sales_order_id)
+            .execute(&mut *tx)
+            .await?;
+    } else {
+        let effective_discount = current_discount.min(new_subtotal).max(0);
+        let new_total = (new_subtotal - effective_discount).max(0);
+        sqlx::query("UPDATE sales_orders SET total_vnd = ?, discount_vnd = ? WHERE id = ?")
+            .bind(new_total)
+            .bind(effective_discount)
+            .bind(input.sales_order_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    tx.commit().await?;
+    get_sale_detail(pool, input.sales_order_id).await
+}
+
 /// Lists offline retail sales with pre-aggregated cost/profit and reconciled report totals.
 pub async fn list_sales(
     pool: &SqlitePool,
     status_filter: Option<&str>,
     limit: Option<i64>,
+    date_from: Option<&str>,
+    date_to: Option<&str>,
 ) -> Result<SalesListResponse, AppError> {
     let filter = status_filter.unwrap_or("all").trim().to_lowercase();
     let lim = limit.unwrap_or(100).clamp(1, 500);
+    let from_clean = date_from.map(str::trim).filter(|s| !s.is_empty());
+    let to_clean = date_to.map(str::trim).filter(|s| !s.is_empty());
 
     let orders = sqlx::query_as::<_, SaleOrderSummary>(
         r#"
@@ -397,6 +639,8 @@ pub async fn list_sales(
         LEFT JOIN customers c ON c.id = so.customer_id
         LEFT JOIN promotions pr ON pr.id = so.promotion_id
         WHERE (? = 'all' OR so.status = ?)
+          AND (? IS NULL OR substr(so.sold_at, 1, 10) >= ?)
+          AND (? IS NULL OR substr(so.sold_at, 1, 10) <= ?)
         GROUP BY so.id
         ORDER BY so.sold_at DESC, so.id DESC
         LIMIT ?
@@ -404,6 +648,10 @@ pub async fn list_sales(
     )
     .bind(&filter)
     .bind(&filter)
+    .bind(from_clean)
+    .bind(from_clean)
+    .bind(to_clean)
+    .bind(to_clean)
     .bind(lim)
     .fetch_all(pool)
     .await?;

@@ -22,17 +22,19 @@ use crate::modules::formulas::{self, ApplyFormulaResultInput, CustomFormula, Sav
 use crate::modules::imports::{
     self, CommitImportInput, ExportResult, ImportCommitResult, ImportLog, ImportPreview,
 };
-use crate::modules::inventory::{self, InventoryResponse, StockMovementView};
+use crate::modules::inventory::{self, AdjustStockInput, InventoryResponse, StockMovementView};
 use crate::modules::products::{
-    self, CreateProductInput, CreateVariantInput, Product, ProductVariant, ProductWithVariants,
-    UpdateVariantInput,
+    self, BulkUpdateSalePriceInput, CreateProductInput, CreateVariantInput, Product,
+    ProductVariant, ProductWithVariants, UpdateVariantInput,
 };
 use crate::modules::promotions::{self, Promotion, SavePromotionInput};
 use crate::modules::purchase_orders::{
     self, AddOrderItemInput, BulkOrderItemInput, BulkOrderRowInput, OrderDiscountInput,
     PurchaseOrder, PurchaseOrderDetail, PurchaseOrderInput, UpdateOrderItemInput,
 };
-use crate::modules::sales::{self, CreateSaleInput, SaleOrderDetail, SalesListResponse};
+use crate::modules::sales::{
+    self, CreateSaleInput, ReturnOrExchangeSaleItemInput, SaleOrderDetail, SalesListResponse,
+};
 use crate::modules::storage::{self, AppConfig, BackupInfo, DataLayout};
 use crate::modules::updater::{self, PendingUpdate, UpdateCheckResult};
 
@@ -320,6 +322,15 @@ async fn update_variant(
 }
 
 #[tauri::command]
+async fn bulk_update_variant_prices(
+    input: BulkUpdateSalePriceInput,
+    state: State<'_, AppState>,
+) -> Result<usize, AppError> {
+    let pool = active_pool(&state).await?;
+    products::bulk_update_variant_prices(&pool, input).await
+}
+
+#[tauri::command]
 async fn delete_variant(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
     let pool = active_pool(&state).await?;
     products::delete_variant(&pool, id).await
@@ -484,6 +495,15 @@ async fn list_stock_movements(
     inventory::list_stock_movements(&pool, variant_id, limit).await
 }
 
+#[tauri::command]
+async fn adjust_stock(
+    input: AdjustStockInput,
+    state: State<'_, AppState>,
+) -> Result<StockMovementView, AppError> {
+    let pool = active_pool(&state).await?;
+    inventory::adjust_stock(&pool, input).await
+}
+
 // --- Offline retail sales ---
 
 #[tauri::command]
@@ -506,13 +526,31 @@ async fn void_sale(
 }
 
 #[tauri::command]
+async fn return_or_exchange_sale_item(
+    input: ReturnOrExchangeSaleItemInput,
+    state: State<'_, AppState>,
+) -> Result<SaleOrderDetail, AppError> {
+    let pool = active_pool(&state).await?;
+    sales::return_or_exchange_sale_item(&pool, input).await
+}
+
+#[tauri::command]
 async fn list_sales(
     status_filter: Option<String>,
     limit: Option<i64>,
+    date_from: Option<String>,
+    date_to: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<SalesListResponse, AppError> {
     let pool = active_pool(&state).await?;
-    sales::list_sales(&pool, status_filter.as_deref(), limit).await
+    sales::list_sales(
+        &pool,
+        status_filter.as_deref(),
+        limit,
+        date_from.as_deref(),
+        date_to.as_deref(),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -578,10 +616,19 @@ async fn export_xlsx(
 async fn list_cashflow(
     entry_type_filter: Option<String>,
     source_filter: Option<String>,
+    date_from: Option<String>,
+    date_to: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<CashflowResponse, AppError> {
     let pool = active_pool(&state).await?;
-    cashflow::list_cashflow(&pool, entry_type_filter.as_deref(), source_filter.as_deref()).await
+    cashflow::list_cashflow(
+        &pool,
+        entry_type_filter.as_deref(),
+        source_filter.as_deref(),
+        date_from.as_deref(),
+        date_to.as_deref(),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -882,6 +929,7 @@ pub fn run() {
             create_product,
             create_variant,
             update_variant,
+            bulk_update_variant_prices,
             delete_variant,
             // Purchase orders & cost allocation
             list_orders_by_batch,
@@ -901,9 +949,11 @@ pub fn run() {
             // Inventory & ledger
             list_inventory,
             list_stock_movements,
+            adjust_stock,
             // Offline retail sales
             create_sale,
             void_sale,
+            return_or_exchange_sale_item,
             list_sales,
             get_sale_detail,
             // Excel import & export

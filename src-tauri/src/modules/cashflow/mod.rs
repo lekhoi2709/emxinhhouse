@@ -48,9 +48,13 @@ pub async fn list_cashflow(
     pool: &SqlitePool,
     entry_type_filter: Option<&str>,
     source_filter: Option<&str>,
+    date_from: Option<&str>,
+    date_to: Option<&str>,
 ) -> Result<CashflowResponse, AppError> {
     let type_f = entry_type_filter.unwrap_or("all").trim().to_lowercase();
     let src_f = source_filter.unwrap_or("all").trim().to_lowercase();
+    let from_clean = date_from.map(str::trim).filter(|s| !s.is_empty());
+    let to_clean = date_to.map(str::trim).filter(|s| !s.is_empty());
 
     let rows = sqlx::query_as::<_, CashflowEntry>(
         r#"
@@ -97,14 +101,20 @@ pub async fn list_cashflow(
         ) combined
         WHERE (? = 'all' OR entry_type = ?)
           AND (? = 'all' OR source = ?)
+          AND (? IS NULL OR substr(occurred_at, 1, 10) >= ?)
+          AND (? IS NULL OR substr(occurred_at, 1, 10) <= ?)
         ORDER BY occurred_at DESC, id DESC
-        LIMIT 300
+        LIMIT 500
         "#,
     )
     .bind(&type_f)
     .bind(&type_f)
     .bind(&src_f)
     .bind(&src_f)
+    .bind(from_clean)
+    .bind(from_clean)
+    .bind(to_clean)
+    .bind(to_clean)
     .fetch_all(pool)
     .await?;
 

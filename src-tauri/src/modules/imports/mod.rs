@@ -1129,7 +1129,8 @@ pub async fn export_xlsx(
                 let _ = sheet.write_string_with_format(0, c as u16, *h, &header_fmt);
             }
 
-            let sales = crate::modules::sales::list_sales(pool, Some("all"), Some(500)).await?;
+            let sales =
+                crate::modules::sales::list_sales(pool, Some("all"), Some(500), None, None).await?;
             for (idx, o) in sales.orders.iter().enumerate() {
                 let r = (idx + 1) as u32;
                 let _ = sheet.write_number(r, 0, o.id as f64);
