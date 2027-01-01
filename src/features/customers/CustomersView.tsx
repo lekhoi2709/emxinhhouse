@@ -1,18 +1,17 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Edit3,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Edit3, Plus, Search, Trash2 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StatsStrip } from "@/components/ui/StatsStrip";
 import {
   ResizableTh,
   TableColGroup,
   TableLayoutPicker,
+  useTableSort,
 } from "@/components/ui/TableControls";
+import { useToast } from "@/components/ui/Toast";
 import {
   createCustomer,
   CustomerSummary,
@@ -23,12 +22,16 @@ import {
 import { extractErrorMessage, formatShortDate, formatVnd } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { TableColumnSpec, useTableLayout } from "@/lib/tableLayout";
+import { getCached, setCached } from "@/lib/viewCache";
 
 export function CustomersView() {
   const { lang } = useI18n();
-  const [customers, setCustomers] = useState<CustomerSummary[]>([]);
+  const toast = useToast();
+  const { sort, toggleSort } = useTableSort();
+  const cachedCusts = getCached<CustomerSummary[]>("customers");
+  const [customers, setCustomers] = useState<CustomerSummary[]>(cachedCusts ?? []);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedCusts);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -42,6 +45,7 @@ export function CustomersView() {
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [dragCol, setDragCol] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CustomerSummary | null>(null);
 
   const custColumnSpecs = useMemo<TableColumnSpec[]>(
     () => [
@@ -57,10 +61,15 @@ export function CustomersView() {
   const custLayout = useTableLayout("customers_table", custColumnSpecs);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!search && !getCached("customers")) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const list = await listCustomers(search);
+      if (!search) {
+        setCached("customers", list);
+      }
       setCustomers(list);
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -70,8 +79,11 @@ export function CustomersView() {
   }, [search]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    const timer = window.setTimeout(() => {
+      void load();
+    }, search ? 140 : 0);
+    return () => window.clearTimeout(timer);
+  }, [load, search]);
 
   useEffect(() => {
     function onNew() {
@@ -147,7 +159,8 @@ export function CustomersView() {
     setFeedback(null);
     try {
       await deleteCustomer(id);
-      setFeedback(lang === "en" ? "Customer deleted." : "Đã xoá khách hàng.");
+      setFeedback(null);
+      toast.success(lang === "en" ? "Customer deleted." : "Đã xoá khách hàng.");
       await load();
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -157,97 +170,85 @@ export function CustomersView() {
   const totalSpent = customers.reduce((sum, c) => sum + c.total_spent_vnd, 0);
   const totalOrders = customers.reduce((sum, c) => sum + c.order_count, 0);
 
+  const sortedCustomers = useMemo(() => {
+    if (!sort) return customers;
+    const mul = sort.dir === "asc" ? 1 : -1;
+    return [...customers].sort((a, b) => {
+      switch (sort.key) {
+        case "name":
+          return a.name.localeCompare(b.name) * mul;
+        case "orders":
+          return (a.order_count - b.order_count) * mul;
+        case "spent":
+          return (a.total_spent_vnd - b.total_spent_vnd) * mul;
+        case "lastOrder":
+          return (a.last_order_at ?? "").localeCompare(b.last_order_at ?? "") * mul;
+        default:
+          return 0;
+      }
+    });
+  }, [customers, sort]);
+
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            {lang === "en" ? "Customers" : "Khách hàng"}
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {lang === "en"
-              ? "Save repeat buyers, contact info, and track purchase history."
-              : "Lưu thông tin khách quen, lịch sử mua hàng và tổng chi tiêu."}
-          </p>
-        </div>
+    <div className="space-y-4">
+      <PageHeader
+        title={lang === "en" ? "Customers" : "Khách hàng"}
+        subtitle={
+          lang === "en"
+            ? "Save repeat buyers, contact info, and track purchase history."
+            : "Lưu thông tin khách quen, lịch sử mua hàng và tổng chi tiêu."
+        }
+        actions={
+          <button
+            type="button"
+            onClick={openCreate}
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>{lang === "en" ? "Add customer" : "Thêm khách hàng"}</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => (showForm ? setShowForm(false) : openCreate())}
-          className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
-        >
-          {showForm ? (
-            <>
-              <X className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>{lang === "en" ? "Close" : "Đóng"}</span>
-            </>
-          ) : (
-            <>
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>{lang === "en" ? "Add customer" : "Thêm khách hàng"}</span>
-            </>
-          )}
-        </button>
-      </header>
+      <StatsStrip
+        columns={3}
+        items={[
+          {
+            label: lang === "en" ? "Saved customers" : "Khách đã lưu",
+            value: customers.length,
+          },
+          {
+            label: lang === "en" ? "Linked orders" : "Đơn đã gắn khách",
+            value: totalOrders,
+          },
+          {
+            label: lang === "en" ? "Total spent" : "Tổng chi tiêu",
+            value: formatVnd(totalSpent),
+          },
+        ]}
+      />
 
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-border bg-surface px-4 py-3">
-          <dt className="text-xs text-muted">
-            {lang === "en" ? "Saved customers" : "Khách đã lưu"}
-          </dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-            {customers.length}
-          </dd>
-        </div>
-        <div className="rounded-lg border border-border bg-surface px-4 py-3">
-          <dt className="text-xs text-muted">
-            {lang === "en" ? "Linked orders" : "Đơn đã gắn khách"}
-          </dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-            {totalOrders}
-          </dd>
-        </div>
-        <div className="rounded-lg border border-border bg-surface px-4 py-3">
-          <dt className="text-xs text-muted">
-            {lang === "en" ? "Total spent" : "Tổng chi tiêu"}
-          </dt>
-          <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-            {formatVnd(totalSpent)}
-          </dd>
-        </div>
-      </dl>
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
+      {feedback && <AlertBanner tone="success">{feedback}</AlertBanner>}
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{error}</span>
-        </div>
-      )}
-      {feedback && (
-        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{feedback}</span>
-        </div>
-      )}
-
-      {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-lg border border-border bg-surface p-4"
-        >
-          <h3 className="mb-3 text-sm font-semibold text-foreground">
-            {editingId
-              ? lang === "en"
-                ? "Edit customer"
-                : "Sửa thông tin khách hàng"
-              : lang === "en"
-                ? "New customer"
-                : "Thêm khách hàng mới"}
-          </h3>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+      <Modal
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        size="lg"
+        title={
+          editingId
+            ? lang === "en"
+              ? "Edit customer"
+              : "Sửa thông tin khách hàng"
+            : lang === "en"
+              ? "New customer"
+              : "Thêm khách hàng mới"
+        }
+      >
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Name *" : "Tên khách *"}
               </span>
               <input
@@ -257,9 +258,9 @@ export function CustomersView() {
                 placeholder={lang === "en" ? "e.g., Linh Nguyen" : "VD: Chị Linh"}
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Phone" : "Số điện thoại"}
               </span>
               <input
@@ -268,9 +269,9 @@ export function CustomersView() {
                 placeholder="09xx..."
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs tabular-nums text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 IG / Facebook / Zalo
               </span>
               <input
@@ -279,19 +280,9 @@ export function CustomersView() {
                 placeholder="@handle"
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs sm:col-span-2">
-              <span className="font-medium text-muted">
-                {lang === "en" ? "Address" : "Địa chỉ"}
-              </span>
-              <input
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
-              />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Note (size, style)" : "Ghi chú (size, gu đồ)"}
               </span>
               <input
@@ -300,10 +291,20 @@ export function CustomersView() {
                 placeholder={lang === "en" ? "Usually wears S" : "Thường mặc size S"}
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs sm:col-span-2">
+              <span className="h-4 font-medium text-muted">
+                {lang === "en" ? "Address" : "Địa chỉ"}
+              </span>
+              <input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
+              />
+            </div>
           </div>
 
-          <div className="mt-3 flex justify-end gap-2">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
             <button
               type="button"
               onClick={() => setShowForm(false)}
@@ -326,7 +327,7 @@ export function CustomersView() {
             </button>
           </div>
         </form>
-      )}
+      </Modal>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative w-full max-w-sm">
@@ -342,17 +343,17 @@ export function CustomersView() {
             className="h-9 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-none focus:border-accent"
           />
         </div>
-        <TableLayoutPicker layout={custLayout} />
+        <TableLayoutPicker layout={custLayout} uiSize="default" />
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div className="max-h-[calc(100vh-310px)] overflow-auto rounded-xl border border-border bg-surface">
         <table
           style={{ width: `${custLayout.totalWidth + 80}px`, minWidth: "100%" }}
-          className="table-fixed border-collapse text-left text-xs"
+          className="table-fixed border-collapse text-left text-[13px]"
         >
           <TableColGroup layout={custLayout} trailingActionWidth={80} />
-          <thead>
-            <tr className="border-b border-border bg-surface-subtle/60 text-[11px] font-medium text-muted">
+          <thead className="sticky top-0 z-10 bg-surface-subtle">
+            <tr className="border-b border-border text-xs font-medium text-muted">
               {custLayout.visibleColumns.map((col) => (
                 <ResizableTh
                   key={col.key}
@@ -360,6 +361,9 @@ export function CustomersView() {
                   layout={custLayout}
                   draggingKey={dragCol}
                   onDragKeyChange={setDragCol}
+                  sortable={["name", "orders", "spent", "lastOrder"].includes(col.key)}
+                  sort={sort}
+                  onSort={toggleSort}
                   className="px-3.5 py-2.5"
                 />
               ))}
@@ -373,7 +377,7 @@ export function CustomersView() {
                   {lang === "en" ? "Loading customers..." : "Đang tải danh sách khách hàng..."}
                 </td>
               </tr>
-            ) : customers.length === 0 ? (
+            ) : sortedCustomers.length === 0 ? (
               <tr>
                 <td colSpan={custLayout.visibleColumns.length + 1} className="px-4 py-8 text-center text-muted">
                   {lang === "en"
@@ -382,8 +386,12 @@ export function CustomersView() {
                 </td>
               </tr>
             ) : (
-              customers.map((c) => (
-                <tr key={c.id} className="hover:bg-surface-hover">
+              sortedCustomers.map((c) => (
+                <tr
+                  key={c.id}
+                  onClick={() => openEdit(c)}
+                  className="cursor-pointer transition-colors hover:bg-surface-hover"
+                >
                   {custLayout.visibleColumns.map((col) => {
                     switch (col.key) {
                       case "name":
@@ -435,7 +443,10 @@ export function CustomersView() {
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => openEdit(c)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEdit(c);
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
                         title={lang === "en" ? "Edit" : "Sửa"}
                       >
@@ -443,7 +454,10 @@ export function CustomersView() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(c.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDelete(c);
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                         title={lang === "en" ? "Delete" : "Xoá"}
                       >
@@ -457,6 +471,24 @@ export function CustomersView() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          const id = pendingDelete.id;
+          setPendingDelete(null);
+          await handleDelete(id);
+        }}
+        title={lang === "en" ? "Delete customer?" : "Xoá khách hàng?"}
+        description={
+          lang === "en"
+            ? `Remove "${pendingDelete?.name}" from your saved customer list? Past sales orders remain intact.`
+            : `Xoá "${pendingDelete?.name}" khỏi danh sách khách quen? Lịch sử các phiếu bán cũ vẫn được giữ nguyên.`
+        }
+        confirmLabel={lang === "en" ? "Delete customer" : "Xoá khách"}
+      />
     </div>
   );
 }

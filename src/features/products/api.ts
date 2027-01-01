@@ -62,8 +62,18 @@ export const createProduct = (input: CreateProductInput) =>
 export const createVariant = (input: CreateVariantInput) =>
   invokeCommand<ProductVariant>("create_variant", { input });
 
+export interface BulkUpdateSalePriceInput {
+  variant_ids: number[];
+  mode: "margin" | "markup" | "fixed";
+  value: number;
+  round_step_vnd?: number | null;
+}
+
 export const updateVariant = (id: number, input: UpdateVariantInput) =>
   invokeCommand<ProductVariant>("update_variant", { id, input });
+
+export const bulkUpdateVariantPrices = (input: BulkUpdateSalePriceInput) =>
+  invokeCommand<number>("bulk_update_variant_prices", { input });
 
 export const deleteVariant = (id: number) =>
   invokeCommand<void>("delete_variant", { id });

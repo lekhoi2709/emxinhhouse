@@ -1,23 +1,32 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
-  CheckCircle2,
   Plus,
   Search,
   Trash2,
   Wallet,
-  X,
 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import {
+  DateRangeFilter,
+  DateRangeValue,
+  rangeFromPreset,
+} from "@/components/ui/DateRangeFilter";
 import { DateTimePicker } from "@/components/ui/DateTimePicker";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { StatsStrip } from "@/components/ui/StatsStrip";
 import {
   ResizableTh,
   TableColGroup,
   TableLayoutPicker,
+  useTableSort,
 } from "@/components/ui/TableControls";
+import { useToast } from "@/components/ui/Toast";
 import {
   CashflowEntry,
   CashflowResponse,
@@ -28,6 +37,7 @@ import {
 import { extractErrorMessage, formatShortDate, formatVnd, parseVnd } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { TableColumnSpec, useTableLayout } from "@/lib/tableLayout";
+import { getCached, setCached } from "@/lib/viewCache";
 
 const CATEGORIES = [
   { id: "packaging", vi: "Bao bì / Túi gói", en: "Packaging" },
@@ -50,8 +60,11 @@ function categoryLabel(cat: string, lang: "vi" | "en"): string {
 
 export function CashflowView() {
   const { lang } = useI18n();
-  const [data, setData] = useState<CashflowResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const { sort, toggleSort } = useTableSort();
+  const cachedCf = getCached<CashflowResponse>("cashflow:all:all");
+  const [data, setData] = useState<CashflowResponse | null>(cachedCf ?? null);
+  const [loading, setLoading] = useState(!cachedCf);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -59,6 +72,9 @@ export function CashflowView() {
   const [sourceFilter, setSourceFilter] = useState<
     "all" | "manual" | "sales_order" | "purchase_order"
   >("all");
+  const [dateRange, setDateRange] = useState<DateRangeValue>(() =>
+    rangeFromPreset("all")
+  );
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -70,6 +86,7 @@ export function CashflowView() {
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [dragCol, setDragCol] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<CashflowEntry | null>(null);
 
   const cfColumnSpecs = useMemo<TableColumnSpec[]>(
     () => [
@@ -85,17 +102,29 @@ export function CashflowView() {
   const cfLayout = useTableLayout("cashflow_ledger", cfColumnSpecs);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = `cashflow:${typeFilter}:${sourceFilter}:${dateRange.from ?? ""}:${dateRange.to ?? ""}`;
+    if (!getCached(cacheKey)) {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await listCashflow(typeFilter, sourceFilter);
+      const res = await listCashflow(
+        typeFilter,
+        sourceFilter,
+        dateRange.from,
+        dateRange.to
+      );
+      setCached(cacheKey, res);
+      if (typeFilter === "all" && sourceFilter === "all" && dateRange.preset === "all") {
+        setCached("cashflow:all:all", res);
+      }
       setData(res);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, sourceFilter]);
+  }, [typeFilter, sourceFilter, dateRange.preset, dateRange.from, dateRange.to]);
 
   useEffect(() => {
     void loadData();
@@ -126,16 +155,38 @@ export function CashflowView() {
   const filteredEntries = useMemo(() => {
     const list = data?.entries ?? [];
     const q = search.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter((e) => {
-      const catText = categoryLabel(e.category, lang).toLowerCase();
-      return (
-        catText.includes(q) ||
-        (e.note ?? "").toLowerCase().includes(q) ||
-        e.occurred_at.toLowerCase().includes(q)
-      );
+    const matched = !q
+      ? list
+      : list.filter((e) => {
+          const catText = categoryLabel(e.category, lang).toLowerCase();
+          return (
+            catText.includes(q) ||
+            (e.note ?? "").toLowerCase().includes(q) ||
+            e.occurred_at.toLowerCase().includes(q)
+          );
+        });
+    if (!sort) return matched;
+    const mul = sort.dir === "asc" ? 1 : -1;
+    return [...matched].sort((a, b) => {
+      switch (sort.key) {
+        case "date":
+          return a.occurred_at.localeCompare(b.occurred_at) * mul;
+        case "type":
+          return a.entry_type.localeCompare(b.entry_type) * mul;
+        case "category":
+          return categoryLabel(a.category, lang).localeCompare(categoryLabel(b.category, lang)) * mul;
+        case "source":
+          return a.source.localeCompare(b.source) * mul;
+        case "amount": {
+          const sa = a.entry_type === "income" ? a.amount_vnd : -a.amount_vnd;
+          const sb = b.entry_type === "income" ? b.amount_vnd : -b.amount_vnd;
+          return (sa - sb) * mul;
+        }
+        default:
+          return 0;
+      }
     });
-  }, [data, search, lang]);
+  }, [data, search, lang, sort]);
 
   const visibleSummary = useMemo(() => {
     if (!search.trim() && data) {
@@ -178,7 +229,8 @@ export function CashflowView() {
       setNote("");
       setOccurredAt("");
       setShowForm(false);
-      setFeedback(
+      setFeedback(null);
+      toast.success(
         lang === "en"
           ? "Cashflow entry recorded."
           : "Đã ghi nhận khoản thu chi mới."
@@ -197,7 +249,8 @@ export function CashflowView() {
     setFeedback(null);
     try {
       await deleteCashflowEntry(entry.id);
-      setFeedback(lang === "en" ? "Entry deleted." : "Đã xoá khoản thu chi.");
+      setFeedback(null);
+      toast.success(lang === "en" ? "Entry deleted." : "Đã xoá khoản thu chi.");
       await loadData();
     } catch (err) {
       setError(extractErrorMessage(err));
@@ -207,144 +260,105 @@ export function CashflowView() {
   const parsedPreview = parseVnd(amountInput);
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            {lang === "en" ? "Cashflow Ledger" : "Sổ thu chi"}
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {lang === "en"
-              ? "Auto-synced with retail sales and import orders, plus manual operating entries."
-              : "Tự động tổng hợp từ đơn bán lẻ & đơn nhập hàng, kèm các khoản thu chi ngoài phát sinh."}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
-        >
-          {showForm ? (
-            <>
-              <X className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>{lang === "en" ? "Close" : "Đóng"}</span>
-            </>
-          ) : (
-            <>
-              <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>{lang === "en" ? "Add entry" : "Ghi thu chi"}</span>
-            </>
-          )}
-        </button>
-      </header>
+    <div className="space-y-4">
+      <PageHeader
+        title={lang === "en" ? "Cashflow Ledger" : "Sổ thu chi"}
+        subtitle={
+          lang === "en"
+            ? "Auto-synced with retail sales and import orders, plus manual operating entries."
+            : "Tự động tổng hợp từ đơn bán lẻ & đơn nhập hàng, kèm các khoản thu chi ngoài phát sinh."
+        }
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>{lang === "en" ? "Add entry" : "Ghi thu chi"}</span>
+          </button>
+        }
+      />
 
-      {/* Reconciled KPI Strip */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>{lang === "en" ? "Total Income" : "Tổng Thu"}</span>
-            <ArrowDownLeft className="h-4 w-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />
-          </div>
-          <p className="mt-1.5 text-xl font-semibold tracking-tight text-emerald-700 tabular-nums dark:text-emerald-400">
-            +{formatVnd(visibleSummary.income)}
-          </p>
-          {data && !search.trim() && (
-            <p className="mt-1 text-[11px] text-muted tabular-nums">
-              {lang === "en" ? "Retail" : "Bán lẻ"}: {formatVnd(data.summary.sales_income_vnd)} ·{" "}
-              {lang === "en" ? "Manual" : "Thủ công"}: {formatVnd(data.summary.manual_income_vnd)}
-            </p>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>{lang === "en" ? "Total Expense" : "Tổng Chi"}</span>
-            <ArrowUpRight className="h-4 w-4 text-rose-600 dark:text-rose-400" strokeWidth={1.75} />
-          </div>
-          <p className="mt-1.5 text-xl font-semibold tracking-tight text-rose-700 tabular-nums dark:text-rose-400">
-            -{formatVnd(visibleSummary.expense)}
-          </p>
-          {data && !search.trim() && (
-            <p className="mt-1 text-[11px] text-muted tabular-nums">
-              {lang === "en" ? "Imports" : "Nhập hàng"}: {formatVnd(data.summary.purchase_expense_vnd)} ·{" "}
-              {lang === "en" ? "Manual" : "Thủ công"}: {formatVnd(data.summary.manual_expense_vnd)}
-            </p>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface px-4 py-3.5">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>{lang === "en" ? "Net Cashflow" : "Dòng tiền ròng"}</span>
-            <Wallet className="h-4 w-4 text-accent" strokeWidth={1.75} />
-          </div>
-          <p
-            className={`mt-1.5 text-xl font-semibold tracking-tight tabular-nums ${
+      {/* Unified hairline KPI Strip */}
+      <StatsStrip
+        columns={3}
+        items={[
+          {
+            label: lang === "en" ? "Total Income" : "Tổng Thu",
+            value: `+${formatVnd(visibleSummary.income)}`,
+            valueClassName: "text-emerald-700 dark:text-emerald-400",
+            icon: <ArrowDownLeft className="h-4 w-4 text-emerald-600 dark:text-emerald-400" strokeWidth={1.75} />,
+            sub:
+              data && !search.trim()
+                ? `${lang === "en" ? "Retail" : "Bán lẻ"}: ${formatVnd(data.summary.sales_income_vnd)} · ${lang === "en" ? "Manual" : "Thủ công"}: ${formatVnd(data.summary.manual_income_vnd)}`
+                : undefined,
+          },
+          {
+            label: lang === "en" ? "Total Expense" : "Tổng Chi",
+            value: `-${formatVnd(visibleSummary.expense)}`,
+            valueClassName: "text-rose-700 dark:text-rose-400",
+            icon: <ArrowUpRight className="h-4 w-4 text-rose-600 dark:text-rose-400" strokeWidth={1.75} />,
+            sub:
+              data && !search.trim()
+                ? `${lang === "en" ? "Imports" : "Nhập hàng"}: ${formatVnd(data.summary.purchase_expense_vnd)} · ${lang === "en" ? "Manual" : "Thủ công"}: ${formatVnd(data.summary.manual_expense_vnd)}`
+                : undefined,
+          },
+          {
+            label: lang === "en" ? "Net Cashflow" : "Dòng tiền ròng",
+            value: `${visibleSummary.net >= 0 ? "+" : ""}${formatVnd(visibleSummary.net)}`,
+            valueClassName:
               visibleSummary.net >= 0
                 ? "text-foreground"
-                : "text-rose-700 dark:text-rose-400"
-            }`}
-          >
-            {visibleSummary.net >= 0 ? "+" : ""}
-            {formatVnd(visibleSummary.net)}
-          </p>
-          <p className="mt-1 text-[11px] text-muted">
-            {filteredEntries.length} {lang === "en" ? "entries matching filter" : "giao dịch theo bộ lọc"}
-          </p>
-        </div>
-      </section>
+                : "text-rose-700 dark:text-rose-400",
+            icon: <Wallet className="h-4 w-4 text-accent" strokeWidth={1.75} />,
+            sub: `${filteredEntries.length} ${lang === "en" ? "entries matching filter" : "giao dịch theo bộ lọc"}`,
+          },
+        ]}
+      />
 
-      {/* Alerts */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{error}</span>
-        </div>
-      )}
-      {feedback && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{feedback}</span>
-        </div>
-      )}
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
+      {feedback && <AlertBanner tone="success">{feedback}</AlertBanner>}
 
-      {/* Inline Create Manual Cashflow Form */}
-      {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-2xl border border-border bg-surface p-4 shadow-xs"
-        >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-foreground">
-              {lang === "en" ? "New Manual Cashflow Entry" : "Ghi khoản thu / chi thủ công"}
-            </h3>
-            <div className="inline-flex rounded-lg border border-border bg-surface-subtle p-0.5">
-              <button
-                type="button"
-                onClick={() => setEntryType("expense")}
-                className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
-                  entryType === "expense"
-                    ? "bg-surface text-rose-700 shadow-xs dark:text-rose-400"
-                    : "text-muted"
-                }`}
-              >
-                {lang === "en" ? "Expense (-)" : "Khoản Chi (-)"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEntryType("income")}
-                className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
-                  entryType === "income"
-                    ? "bg-surface text-emerald-700 shadow-xs dark:text-emerald-400"
-                    : "text-muted"
-                }`}
-              >
-                {lang === "en" ? "Income (+)" : "Khoản Thu (+)"}
-              </button>
-            </div>
+      {/* Create Manual Cashflow Modal */}
+      <Modal
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        size="lg"
+        title={
+          lang === "en"
+            ? "New manual cashflow entry"
+            : "Ghi khoản thu / chi thủ công"
+        }
+        headerActions={
+          <div className="inline-flex rounded-lg border border-border bg-surface-subtle p-0.5">
+            <button
+              type="button"
+              onClick={() => setEntryType("expense")}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                entryType === "expense"
+                  ? "bg-surface text-rose-700 shadow-xs dark:text-rose-400"
+                  : "text-muted"
+              }`}
+            >
+              {lang === "en" ? "Expense (-)" : "Khoản Chi (-)"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEntryType("income")}
+              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                entryType === "income"
+                  ? "bg-surface text-emerald-700 shadow-xs dark:text-emerald-400"
+                  : "text-muted"
+              }`}
+            >
+              {lang === "en" ? "Income (+)" : "Khoản Thu (+)"}
+            </button>
           </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        }
+      >
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div className="space-y-1.5 text-xs">
               <span className="block h-4 font-medium text-muted">
                 {lang === "en" ? "Category" : "Danh mục"}
@@ -405,7 +419,7 @@ export function CashflowView() {
             </div>
           </div>
 
-          <div className="mt-3 flex justify-end gap-2">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
             <button
               type="button"
               onClick={() => setShowForm(false)}
@@ -428,84 +442,88 @@ export function CashflowView() {
             </button>
           </div>
         </form>
-      )}
+      </Modal>
 
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
-            {(["all", "income", "expense"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTypeFilter(t)}
-                className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
-                  typeFilter === t
-                    ? "bg-surface text-foreground shadow-2xs"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                {t === "all"
-                  ? lang === "en"
-                    ? "All"
-                    : "Tất cả"
-                  : t === "income"
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5 text-xs">
+              {(["all", "income", "expense"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTypeFilter(t)}
+                  className={`inline-flex h-full items-center rounded-[5px] px-2.5 font-medium transition-colors ${
+                    typeFilter === t
+                      ? "bg-surface text-foreground shadow-2xs"
+                      : "text-muted hover:text-foreground"
+                  }`}
+                >
+                  {t === "all"
                     ? lang === "en"
-                      ? "Income"
-                      : "Thu"
-                    : lang === "en"
-                      ? "Expense"
-                      : "Chi"}
-              </button>
-            ))}
+                      ? "All"
+                      : "Tất cả"
+                    : t === "income"
+                      ? lang === "en"
+                        ? "Income"
+                        : "Thu"
+                      : lang === "en"
+                        ? "Expense"
+                        : "Chi"}
+                </button>
+              ))}
+            </div>
+
+            <div className="w-40">
+              <Select
+                value={sourceFilter}
+                onChange={(e) =>
+                  setSourceFilter(
+                    e.target.value as "all" | "manual" | "sales_order" | "purchase_order"
+                  )
+                }
+              >
+                <option value="all">{lang === "en" ? "All sources" : "Tất cả nguồn"}</option>
+                <option value="manual">{lang === "en" ? "Manual entries" : "Ghi thủ công"}</option>
+                <option value="sales_order">{lang === "en" ? "Retail sales" : "Đơn bán lẻ"}</option>
+                <option value="purchase_order">{lang === "en" ? "Import orders" : "Đơn nhập hàng"}</option>
+              </Select>
+            </div>
           </div>
 
-          <div className="w-40">
-            <Select
-              value={sourceFilter}
-              onChange={(e) =>
-                setSourceFilter(
-                  e.target.value as "all" | "manual" | "sales_order" | "purchase_order"
-                )
-              }
-            >
-              <option value="all">{lang === "en" ? "All sources" : "Tất cả nguồn"}</option>
-              <option value="manual">{lang === "en" ? "Manual entries" : "Ghi thủ công"}</option>
-              <option value="sales_order">{lang === "en" ? "Retail sales" : "Đơn bán lẻ"}</option>
-              <option value="purchase_order">{lang === "en" ? "Import orders" : "Đơn nhập hàng"}</option>
-            </Select>
+          <div className="flex items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                strokeWidth={1.75}
+              />
+              <input
+                ref={searchRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={lang === "en" ? "Search note, category (/)..." : "Tìm ghi chú, danh mục (/)..."}
+                className="h-9 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-none focus:border-accent"
+              />
+            </div>
+            <TableLayoutPicker layout={cfLayout} uiSize="default" />
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-64">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-              strokeWidth={1.75}
-            />
-            <input
-              ref={searchRef}
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={lang === "en" ? "Search note, category (/)..." : "Tìm ghi chú, danh mục (/)..."}
-              className="h-9 w-full rounded-md border border-border-strong bg-surface pl-8 pr-3 text-xs text-foreground outline-none focus:border-accent"
-            />
-          </div>
-          <TableLayoutPicker layout={cfLayout} />
-        </div>
+        <DateRangeFilter value={dateRange} onChange={setDateRange} size="sm" />
       </div>
 
       {/* Ledger Table */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-        <div className="overflow-x-auto">
+      <div className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="max-h-[calc(100vh-330px)] overflow-auto">
           <table
             style={{ width: `${cfLayout.totalWidth + 44}px`, minWidth: "100%" }}
-            className="table-fixed border-collapse text-left text-xs"
+            className="table-fixed border-collapse text-left text-[13px]"
           >
             <TableColGroup layout={cfLayout} trailingActionWidth={44} />
-            <thead>
-              <tr className="border-b border-border bg-surface-subtle text-[11px] font-semibold text-muted">
+            <thead className="sticky top-0 z-10 bg-surface-subtle">
+              <tr className="border-b border-border text-xs font-medium text-muted">
                 {cfLayout.visibleColumns.map((col) => (
                   <ResizableTh
                     key={col.key}
@@ -513,6 +531,9 @@ export function CashflowView() {
                     layout={cfLayout}
                     draggingKey={dragCol}
                     onDragKeyChange={setDragCol}
+                    sortable={col.key !== "note"}
+                    sort={sort}
+                    onSort={toggleSort}
                     className="px-3.5 py-2.5"
                   />
                 ))}
@@ -631,7 +652,7 @@ export function CashflowView() {
                         {row.source === "manual" && (
                           <button
                             type="button"
-                            onClick={() => handleDelete(row)}
+                            onClick={() => setPendingDelete(row)}
                             title={lang === "en" ? "Delete manual entry" : "Xoá giao dịch thủ công"}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                           >
@@ -647,6 +668,26 @@ export function CashflowView() {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          const entry = pendingDelete;
+          setPendingDelete(null);
+          await handleDelete(entry);
+        }}
+        title={lang === "en" ? "Delete cashflow entry?" : "Xoá khoản thu chi?"}
+        description={
+          pendingDelete
+            ? lang === "en"
+              ? `Delete ${formatVnd(pendingDelete.amount_vnd)} (${pendingDelete.note || categoryLabel(pendingDelete.category, lang)})?`
+              : `Xoá khoản ${formatVnd(pendingDelete.amount_vnd)} (${pendingDelete.note || categoryLabel(pendingDelete.category, lang)}) khỏi sổ thu chi?`
+            : ""
+        }
+        confirmLabel={lang === "en" ? "Delete entry" : "Xoá giao dịch"}
+      />
     </div>
   );
 }

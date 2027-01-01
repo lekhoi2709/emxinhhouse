@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  ArrowUpCircle,
   BookOpen,
   Check,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
   X,
@@ -27,6 +29,8 @@ import {
   usePreferences,
 } from "@/lib/preferences";
 import { ThemeMode, useTheme } from "@/lib/theme";
+import { clearImageDataUrlCache } from "@/features/attachments/api";
+import { clearViewCache } from "@/lib/viewCache";
 import {
   BackupInfo,
   WorkspaceStatus,
@@ -57,6 +61,31 @@ function formatBytes(bytes: number): string {
 function formatUnixTime(secs: number, lang: "vi" | "en"): string {
   if (!secs) return "—";
   return new Date(secs * 1000).toLocaleString(lang === "en" ? "en-US" : "vi-VN");
+}
+
+function parseReleaseLines(raw: string): { kind: "heading" | "bullet" | "text"; text: string }[] {
+  const lines: { kind: "heading" | "bullet" | "text"; text: string }[] = [];
+  let inCode = false;
+  for (const rawLine of raw.split("\n")) {
+    const trimmed = rawLine.trim();
+    if (trimmed.startsWith("```")) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !trimmed) continue;
+    const clean = trimmed
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+    if (/^#{1,4}\s+/.test(clean)) {
+      lines.push({ kind: "heading", text: clean.replace(/^#{1,4}\s+/, "") });
+    } else if (/^[-*]\s+/.test(clean)) {
+      lines.push({ kind: "bullet", text: clean.replace(/^[-*]\s+/, "") });
+    } else {
+      lines.push({ kind: "text", text: clean });
+    }
+  }
+  return lines.slice(0, 24);
 }
 
 function ThemePreview({ mode }: { mode: ThemeMode }) {
@@ -266,6 +295,8 @@ export function SettingsModal({
     setConfirmRestore(null);
     try {
       const ws = await restoreBackup(filename);
+      clearViewCache();
+      clearImageDataUrlCache();
       setStatus(ws);
       setMessage(t.settings.restored(filename));
       setBackups(await listBackups());
@@ -429,7 +460,7 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onMouseDown={onClose}
       role="dialog"
       aria-modal="true"
@@ -437,7 +468,7 @@ export function SettingsModal({
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[min(640px,88vh)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl sm:flex-row"
+        className="animate-modal-in flex h-[min(640px,88vh)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl sm:flex-row"
       >
         {/* Left Navigation Rail */}
         <aside className="flex shrink-0 flex-row items-center justify-between gap-1 border-b border-border bg-sidebar px-3 py-2.5 sm:w-48 sm:flex-col sm:items-stretch sm:justify-start sm:border-b-0 sm:border-r sm:py-4">
@@ -518,7 +549,7 @@ export function SettingsModal({
             </button>
           </header>
 
-          <div className="flex-1 overflow-y-auto px-6 py-5">
+          <div key={tab} className="animate-view-in flex-1 overflow-y-auto px-6 py-5">
             {tab === "appearance" && (
               <div className="divide-y divide-border">
                 {/* Theme */}
@@ -748,33 +779,55 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                {/* Table Density */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
-                  <div>
-                    <p className="text-[13px] font-medium text-foreground">
-                      {lang === "en" ? "Table density" : "Mật độ bảng"}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {lang === "en"
-                        ? "Compact fits more rows on screen."
-                        : "Chế độ gọn hiển thị nhiều dòng hơn trên một màn hình."}
-                    </p>
-                  </div>
-                  <div className="inline-flex h-9 items-center rounded-md border border-border bg-surface-subtle p-0.5">
+                {/* Table Density with Visual Row Previews */}
+                <div className="pt-4">
+                  <p className="text-[13px] font-medium text-foreground">
+                    {lang === "en" ? "Table density" : "Mật độ bảng"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {lang === "en"
+                      ? "Preview row height before switching."
+                      : "Xem trước độ thoáng của các dòng bảng dữ liệu."}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5">
                     {densities.map((d) => {
                       const active = prefs.density === d.id;
+                      const isCompact = d.id === "compact";
                       return (
                         <button
                           key={d.id}
                           type="button"
                           onClick={() => updatePrefs({ density: d.id })}
-                          className={`inline-flex h-full items-center rounded-[5px] px-3 text-xs font-medium transition-colors ${
+                          className={`rounded-lg border p-2.5 text-left transition-colors ${
                             active
-                              ? "bg-surface text-foreground shadow-2xs"
-                              : "text-muted hover:text-foreground"
+                              ? "border-accent-soft bg-accent-soft"
+                              : "border-border bg-surface hover:bg-surface-hover"
                           }`}
                         >
-                          {d.label}
+                          <div className="mb-2 overflow-hidden rounded-md border border-border bg-surface">
+                            <div className="border-b border-border bg-surface-subtle px-2 py-1">
+                              <div className="h-1 w-14 rounded-full bg-muted/40" />
+                            </div>
+                            <div className="divide-y divide-border">
+                              {Array.from({ length: isCompact ? 4 : 3 }).map((_, idx) => (
+                                <div
+                                  key={idx}
+                                  className={`flex items-center justify-between px-2 ${
+                                    isCompact ? "py-1" : "py-1.5"
+                                  }`}
+                                >
+                                  <div className="h-1 w-16 rounded-full bg-foreground/25" />
+                                  <div className="h-1 w-8 rounded-full bg-muted/35" />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <span className="flex items-center justify-between text-xs font-medium text-foreground">
+                            <span>{d.label}</span>
+                            {active && (
+                              <Check className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
+                            )}
+                          </span>
                         </button>
                       );
                     })}
@@ -886,6 +939,26 @@ export function SettingsModal({
                       />
                     </label>
                   </div>
+                </div>
+
+                <div className="space-y-2 py-4">
+                  <div>
+                    <p className="text-[13px] font-medium text-foreground">
+                      {lang === "en" ? "Receipt footer note" : "Chân trang hoá đơn"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {lang === "en"
+                        ? "Printed at the bottom of receipts and Zalo/IG order summaries."
+                        : "In ở cuối phiếu bán lẻ và tin nhắn sao chép gửi khách Zalo / IG."}
+                    </p>
+                  </div>
+                  <input
+                    type="text"
+                    value={prefs.invoiceFooterNote}
+                    onChange={(e) => updatePrefs({ invoiceFooterNote: e.target.value })}
+                    placeholder="Đổi size trong 3 ngày · IG: @emxinh.house"
+                    className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between pt-4">
@@ -1015,9 +1088,16 @@ export function SettingsModal({
                         </div>
 
                         <div className="border-t border-border pt-5">
-                          <p className="text-[13px] font-medium text-foreground">
-                            {t.settings.backupListTitle}
-                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[13px] font-medium text-foreground">
+                              {t.settings.backupListTitle}
+                            </p>
+                            <span className="rounded-md bg-surface-subtle px-2 py-0.5 text-[11px] text-muted">
+                              {lang === "en"
+                                ? "Auto-backup daily · keeps 14 days"
+                                : "Tự sao lưu mỗi ngày · giữ 14 bản gần nhất"}
+                            </span>
+                          </div>
 
                           {backups.length === 0 ? (
                             <p className="mt-2 text-xs text-muted">
@@ -1027,15 +1107,35 @@ export function SettingsModal({
                             <ul className="mt-2 divide-y divide-border">
                               {backups.map((b) => {
                                 const awaitingConfirm = confirmRestore === b.filename;
+                                const tag = b.filename.includes("-daily-")
+                                  ? lang === "en"
+                                    ? "Daily auto"
+                                    : "Tự động"
+                                  : b.filename.includes("-pre-import")
+                                    ? lang === "en"
+                                      ? "Pre-import"
+                                      : "Trước import"
+                                    : b.filename.includes("-pre-restore")
+                                      ? lang === "en"
+                                        ? "Pre-restore"
+                                        : "Trước khôi phục"
+                                      : lang === "en"
+                                        ? "Manual"
+                                        : "Thủ công";
                                 return (
                                   <li
                                     key={b.filename}
                                     className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
                                   >
                                     <div className="min-w-0">
-                                      <p className="truncate font-mono text-[11.5px] text-foreground">
-                                        {b.filename}
-                                      </p>
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="shrink-0 rounded bg-surface-subtle px-1.5 py-0.5 text-[10.5px] font-medium text-subtle">
+                                          {tag}
+                                        </span>
+                                        <p className="truncate font-mono text-[11.5px] text-foreground">
+                                          {b.filename}
+                                        </p>
+                                      </div>
                                       <p className="mt-0.5 text-[11px] tabular-nums text-muted">
                                         {formatUnixTime(b.created_unix_secs, lang)} ·{" "}
                                         {formatBytes(b.size_bytes)}
@@ -1084,26 +1184,67 @@ export function SettingsModal({
             )}
 
             {tab === "updates" && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-subtle/60 px-4 py-3.5">
-                  <div>
-                    <p className="text-[13px] font-medium text-foreground">
-                      emxinh.house{" "}
-                      <span className="ml-1 font-mono text-xs text-muted">
-                        v{appVersion || "—"}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {lang === "en"
-                        ? "Updates install in-place without removing your local database."
-                        : "Cập nhật trực tiếp trong app, giữ nguyên dữ liệu SQLite hiện có."}
-                    </p>
+              <div className="divide-y divide-border">
+                {/* Clean editorial status header */}
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-5">
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        updateResult?.available
+                          ? "border-accent-soft bg-accent-soft text-accent"
+                          : updateResult && !updateResult.available
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            : "border-border bg-surface-subtle text-muted"
+                      }`}
+                    >
+                      {updateChecking ? (
+                        <RefreshCw className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                      ) : updateResult?.available ? (
+                        <ArrowUpCircle className="h-5 w-5" strokeWidth={1.75} />
+                      ) : updateResult && !updateResult.available ? (
+                        <CheckCircle2 className="h-5 w-5" strokeWidth={1.75} />
+                      ) : (
+                        <RefreshCw className="h-4 w-4" strokeWidth={1.75} />
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold tracking-tight text-foreground">
+                          emxinh.house
+                        </p>
+                        <span className="rounded-md border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] font-medium text-subtle tabular-nums">
+                          v{appVersion || "—"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {updateChecking
+                          ? lang === "en"
+                            ? "Checking GitHub Releases..."
+                            : "Đang kiểm tra bản phát hành mới..."
+                          : updateResult?.available
+                            ? lang === "en"
+                              ? `Version ${updateResult.latest_version} is ready to install.`
+                              : `Đã có phiên bản ${updateResult.latest_version}.`
+                            : updateResult && !updateResult.available
+                              ? lang === "en"
+                                ? "You are running the latest version."
+                                : "Bạn đang dùng phiên bản mới nhất."
+                              : lang === "en"
+                                ? "Check for signed desktop updates."
+                                : "Kiểm tra và cài đặt bản mới ngay trong app."}
+                      </p>
+                    </div>
                   </div>
+
                   <button
                     type="button"
                     disabled={updateChecking || updateInstalling}
                     onClick={() => void handleCheckUpdate()}
-                    className="btn-accent inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-xs font-medium disabled:opacity-50"
+                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                      updateResult?.available
+                        ? "border border-border-strong bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                        : "btn-accent"
+                    }`}
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${updateChecking ? "animate-spin" : ""}`}
@@ -1115,58 +1256,38 @@ export function SettingsModal({
                           ? "Checking..."
                           : "Đang kiểm tra..."
                         : lang === "en"
-                          ? "Check for updates"
-                          : "Kiểm tra cập nhật"}
+                          ? "Check now"
+                          : "Kiểm tra"}
                     </span>
                   </button>
                 </div>
 
-                {/* Channel preference */}
-                <label className="flex cursor-pointer items-start justify-between gap-4 border-b border-border pb-4">
-                  <div>
-                    <p className="text-[13px] font-medium text-foreground">
-                      {lang === "en"
-                        ? "Include pre-release versions (v0.x)"
-                        : "Nhận bản thử nghiệm (Pre-release v0.x)"}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {lang === "en"
-                        ? "Recommended while emxinh.house is in active v0.x development."
-                        : "Nên bật trong giai đoạn v0.x để nhận nhanh các bản cập nhật mới."}
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={prefs.includePrereleaseUpdates}
-                    onChange={(e) =>
-                      updatePrefs({ includePrereleaseUpdates: e.target.checked })
-                    }
-                    className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
-                  />
-                </label>
-
+                {/* Error feedback */}
                 {updateError && (
-                  <div className="flex items-start gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-                    <span>{updateError}</span>
+                  <div className="py-4">
+                    <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                      <span>{updateError}</span>
+                    </div>
                   </div>
                 )}
 
+                {/* Available update details & progress */}
                 {updateResult && updateResult.available && (
-                  <div className="space-y-3 rounded-lg border border-accent-soft bg-accent-soft/50 p-4">
+                  <div className="animate-view-in space-y-4 py-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground tabular-nums">
+                        <span className="text-[13px] font-semibold text-foreground tabular-nums">
                           v{updateResult.current_version} → v{updateResult.latest_version}
                         </span>
                         {updateResult.is_prerelease && (
-                          <span className="rounded-full border border-amber-300/70 bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                          <span className="rounded-md border border-border bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-muted">
                             Pre-release
                           </span>
                         )}
                       </div>
                       {updateResult.pub_date && (
-                        <span className="text-[11px] tabular-nums text-muted">
+                        <span className="text-xs tabular-nums text-muted">
                           {new Date(updateResult.pub_date).toLocaleDateString(
                             lang === "en" ? "en-US" : "vi-VN"
                           )}
@@ -1175,102 +1296,158 @@ export function SettingsModal({
                     </div>
 
                     {updateResult.notes && (
-                      <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface p-3 font-sans text-xs leading-relaxed text-subtle">
-                        {updateResult.notes}
-                      </pre>
+                      <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-surface-subtle/50 px-4 py-3 text-xs leading-relaxed text-subtle">
+                        {parseReleaseLines(updateResult.notes).map((line, i) =>
+                          line.kind === "heading" ? (
+                            <p
+                              key={i}
+                              className="pt-1 text-[11.5px] font-semibold text-foreground first:pt-0"
+                            >
+                              {line.text}
+                            </p>
+                          ) : line.kind === "bullet" ? (
+                            <p key={i} className="flex items-start gap-2">
+                              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-muted" />
+                              <span>{line.text}</span>
+                            </p>
+                          ) : (
+                            <p key={i}>{line.text}</p>
+                          )
+                        )}
+                      </div>
                     )}
 
                     {updateInstalling && updateProgress && (
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs text-subtle tabular-nums">
                           <span>
                             {updateProgress.stage === "installing"
                               ? lang === "en"
                                 ? "Installing update..."
-                                : "Đang cài đặt..."
+                                : "Đang cài bản mới..."
                               : updateProgress.stage === "restarting"
                                 ? lang === "en"
                                   ? "Restarting app..."
-                                  : "Đang khởi động lại..."
+                                  : "Đang mở lại ứng dụng..."
                                 : lang === "en"
-                                  ? "Downloading update..."
-                                  : "Đang tải gói cập nhật..."}
+                                  ? "Downloading package..."
+                                  : "Đang tải bản cập nhật..."}
                           </span>
                           {updateProgress.total ? (
-                            <span>
+                            <span className="font-mono text-[11px] text-muted">
                               {Math.min(
                                 100,
                                 Math.round(
                                   (updateProgress.downloaded / updateProgress.total) * 100
                                 )
                               )}
-                              % ({formatBytes(updateProgress.downloaded)} /{" "}
-                              {formatBytes(updateProgress.total)})
+                              % · {formatBytes(updateProgress.downloaded)} /{" "}
+                              {formatBytes(updateProgress.total)}
                             </span>
                           ) : updateProgress.downloaded > 0 ? (
-                            <span>{formatBytes(updateProgress.downloaded)}</span>
+                            <span className="font-mono text-[11px] text-muted">
+                              {formatBytes(updateProgress.downloaded)}
+                            </span>
                           ) : null}
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
                           <div
-                            className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                            className="h-full rounded-full bg-[var(--accent)] transition-all duration-300 ease-out"
                             style={{
                               width:
                                 updateProgress.stage !== "downloading"
                                   ? "100%"
                                   : updateProgress.total
                                     ? `${Math.min(100, Math.round((updateProgress.downloaded / updateProgress.total) * 100))}%`
-                                    : "35%",
+                                    : "30%",
                             }}
                           />
                         </div>
                       </div>
                     )}
 
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <span className="text-xs text-muted">
+                        {lang === "en"
+                          ? "App will restart after installing."
+                          : "Ứng dụng sẽ tự mở lại sau khi cài xong."}
+                      </span>
                       <button
                         type="button"
                         disabled={updateInstalling}
                         onClick={() => void handleInstallUpdate()}
-                        className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium disabled:opacity-50"
+                        className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-4 text-xs font-medium disabled:opacity-50"
                       >
                         <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                         <span>
                           {updateInstalling
                             ? lang === "en"
-                              ? "Updating..."
+                              ? "Installing..."
                               : "Đang cập nhật..."
                             : lang === "en"
-                              ? "Update & restart"
-                              : "Cập nhật & khởi động lại"}
+                              ? "Install update"
+                              : "Cập nhật ngay"}
                         </span>
                       </button>
                     </div>
                   </div>
                 )}
 
-                {updateResult && !updateResult.available && (
-                  <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-subtle/50 px-4 py-3 text-xs text-subtle">
-                    <CheckCircle2
-                      className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                      strokeWidth={1.75}
-                    />
-                    <div className="space-y-0.5">
-                      <p className="font-medium text-foreground">
-                        {lang === "en"
-                          ? `You are on the latest version (v${updateResult.current_version}).`
-                          : `Bạn đang dùng phiên bản mới nhất (v${updateResult.current_version}).`}
-                      </p>
-                      {!updateResult.has_updater_manifest && (
-                        <p className="text-muted">
-                          {lang === "en"
-                            ? "In-app signed updates will appear here starting from the next signed GitHub Release."
-                            : "Các bản cập nhật cài trực tiếp sẽ xuất hiện từ bản GitHub Release có chữ ký tiếp theo."}
-                        </p>
-                      )}
-                    </div>
+                {/* Notice if no signed manifest yet */}
+                {updateResult && !updateResult.available && !updateResult.has_updater_manifest && (
+                  <div className="py-4 text-xs text-muted">
+                    {lang === "en"
+                      ? "In-app updates become available starting from the next signed release."
+                      : "Cập nhật trực tiếp sẽ khả dụng từ bản phát hành có chữ ký tiếp theo."}
                   </div>
                 )}
+
+                {/* Clean Switch Row: Pre-release channel */}
+                <div className="flex items-center justify-between gap-4 py-4">
+                  <div>
+                    <p className="text-[13px] font-medium text-foreground">
+                      {lang === "en" ? "Pre-release channel" : "Nhận bản thử nghiệm (v0.x)"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {lang === "en"
+                        ? "Check early v0.x builds before the stable 1.0 release."
+                        : "Kiểm tra cả các bản v0.x trước khi ra mắt bản chính thức 1.0."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefs.includePrereleaseUpdates}
+                    onClick={() =>
+                      updatePrefs({
+                        includePrereleaseUpdates: !prefs.includePrereleaseUpdates,
+                      })
+                    }
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-accent/25 ${
+                      prefs.includePrereleaseUpdates
+                        ? "bg-[var(--accent)]"
+                        : "bg-border-strong"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-surface shadow-xs transition-transform duration-150 ${
+                        prefs.includePrereleaseUpdates
+                          ? "translate-x-4"
+                          : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Data safety note */}
+                <div className="flex items-center gap-2.5 pt-4 text-xs text-muted">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-subtle" strokeWidth={1.75} />
+                  <span>
+                    {lang === "en"
+                      ? "Updates are cryptographically verified and never touch your local database folder."
+                      : "Bản cập nhật được xác thực chữ ký và không ảnh hưởng tới thư mục dữ liệu local."}
+                  </span>
+                </div>
               </div>
             )}
           </div>

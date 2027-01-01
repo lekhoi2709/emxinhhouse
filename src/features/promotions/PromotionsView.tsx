@@ -1,18 +1,17 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Edit3,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Edit3, Plus, Trash2 } from "lucide-react";
+import { AlertBanner } from "@/components/ui/AlertBanner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import {
   ResizableTh,
   TableColGroup,
   TableLayoutPicker,
+  useTableSort,
 } from "@/components/ui/TableControls";
+import { useToast } from "@/components/ui/Toast";
 import {
   createPromotion,
   deletePromotion,
@@ -25,11 +24,15 @@ import {
 import { extractErrorMessage, formatVnd, parseVnd } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { TableColumnSpec, useTableLayout } from "@/lib/tableLayout";
+import { getCached, setCached } from "@/lib/viewCache";
 
 export function PromotionsView() {
   const { lang } = useI18n();
-  const [promos, setPromos] = useState<Promotion[]>([]);
-  const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const { sort, toggleSort } = useTableSort();
+  const cachedPromos = getCached<Promotion[]>("promotions");
+  const [promos, setPromos] = useState<Promotion[]>(cachedPromos ?? []);
+  const [loading, setLoading] = useState(!cachedPromos);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -43,6 +46,8 @@ export function PromotionsView() {
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [dragCol, setDragCol] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused">("all");
+  const [pendingDelete, setPendingDelete] = useState<Promotion | null>(null);
 
   const promoColumnSpecs = useMemo<TableColumnSpec[]>(
     () => [
@@ -58,10 +63,14 @@ export function PromotionsView() {
   const promoLayout = useTableLayout("promotions_table", promoColumnSpecs);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!getCached("promotions")) {
+      setLoading(true);
+    }
     setError(null);
     try {
-      setPromos(await listPromotions(false));
+      const list = await listPromotions(false);
+      setCached("promotions", list);
+      setPromos(list);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -158,79 +167,83 @@ export function PromotionsView() {
     setFeedback(null);
     try {
       await deletePromotion(id);
-      setFeedback(lang === "en" ? "Promotion deleted." : "Đã xoá khuyến mãi.");
+      setFeedback(null);
+      toast.success(lang === "en" ? "Promotion deleted." : "Đã xoá khuyến mãi.");
       await load();
     } catch (err) {
       setError(extractErrorMessage(err));
     }
   }
 
+  const visiblePromos = useMemo(() => {
+    const base =
+      statusFilter === "active"
+        ? promos.filter((p) => p.active)
+        : statusFilter === "paused"
+          ? promos.filter((p) => !p.active)
+          : promos;
+    if (!sort) return base;
+    const mul = sort.dir === "asc" ? 1 : -1;
+    return [...base].sort((a, b) => {
+      switch (sort.key) {
+        case "name":
+          return a.name.localeCompare(b.name) * mul;
+        case "discount":
+          return (a.discount_value - b.discount_value) * mul;
+        case "minOrder":
+          return (a.min_order_vnd - b.min_order_vnd) * mul;
+        case "used":
+          return (a.usage_count - b.usage_count) * mul;
+        case "status":
+          return (Number(a.active) - Number(b.active)) * mul;
+        default:
+          return 0;
+      }
+    });
+  }, [promos, statusFilter, sort]);
+
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            {lang === "en" ? "Promotions" : "Khuyến mãi"}
-          </h2>
-          <p className="mt-0.5 text-sm text-muted">
-            {lang === "en"
-              ? "Set up percentage or fixed discounts to apply directly in offline sales."
-              : "Tạo ưu đãi giảm % hoặc giảm tiền mặt để chọn nhanh khi tạo đơn bán lẻ."}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <TableLayoutPicker layout={promoLayout} />
+    <div className="space-y-4">
+      <PageHeader
+        title={lang === "en" ? "Promotions" : "Khuyến mãi"}
+        subtitle={
+          lang === "en"
+            ? "Set up percentage or fixed discounts to apply directly in offline sales."
+            : "Tạo ưu đãi giảm % hoặc giảm tiền mặt để chọn nhanh khi tạo đơn bán lẻ."
+        }
+        actions={
           <button
             type="button"
-            onClick={() => (showForm ? setShowForm(false) : openCreate())}
-            className="btn-accent inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors"
+            onClick={openCreate}
+            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-medium transition-colors"
           >
-            {showForm ? (
-              <>
-                <X className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>{lang === "en" ? "Close" : "Đóng"}</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>{lang === "en" ? "New promotion" : "Tạo khuyến mãi"}</span>
-              </>
-            )}
+            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>{lang === "en" ? "New promotion" : "Tạo khuyến mãi"}</span>
           </button>
-        </div>
-      </header>
+        }
+      />
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{error}</span>
-        </div>
-      )}
-      {feedback && (
-        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>{feedback}</span>
-        </div>
-      )}
+      {error && <AlertBanner tone="error">{error}</AlertBanner>}
+      {feedback && <AlertBanner tone="success">{feedback}</AlertBanner>}
 
-      {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="rounded-lg border border-border bg-surface p-4"
-        >
-          <h3 className="mb-3 text-sm font-semibold text-foreground">
-            {editingId
-              ? lang === "en"
-                ? "Edit promotion"
-                : "Sửa khuyến mãi"
-              : lang === "en"
-                ? "New promotion"
-                : "Tạo chương trình khuyến mãi"}
-          </h3>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+      <Modal
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        size="lg"
+        title={
+          editingId
+            ? lang === "en"
+              ? "Edit promotion"
+              : "Sửa khuyến mãi"
+            : lang === "en"
+              ? "New promotion"
+              : "Tạo chương trình khuyến mãi"
+        }
+      >
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Name *" : "Tên chương trình *"}
               </span>
               <input
@@ -240,9 +253,9 @@ export function PromotionsView() {
                 placeholder={lang === "en" ? "e.g., VIP 10% Off" : "VD: Giảm 10% khách quen"}
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Code (optional)" : "Mã ưu đãi (tuỳ chọn)"}
               </span>
               <input
@@ -251,9 +264,9 @@ export function PromotionsView() {
                 placeholder="VIP10"
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-xs uppercase text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Discount type" : "Kiểu giảm"}
               </span>
               <Select
@@ -263,9 +276,9 @@ export function PromotionsView() {
                 <option value="percent">{lang === "en" ? "Percentage (%)" : "Theo phần trăm (%)"}</option>
                 <option value="fixed_vnd">{lang === "en" ? "Fixed amount (₫)" : "Trừ tiền trực tiếp (₫)"}</option>
               </Select>
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {discountType === "percent"
                   ? lang === "en"
                     ? "Percent (%)"
@@ -282,9 +295,9 @@ export function PromotionsView() {
                 placeholder={discountType === "percent" ? "10" : "50000"}
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Min order (₫)" : "Đơn tối thiểu (₫)"}
               </span>
               <input
@@ -294,9 +307,9 @@ export function PromotionsView() {
                 placeholder="0"
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 font-mono text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="font-medium text-muted">
+            </div>
+            <div className="flex flex-col gap-1.5 text-xs">
+              <span className="h-4 font-medium text-muted">
                 {lang === "en" ? "Note" : "Ghi chú"}
               </span>
               <input
@@ -304,10 +317,10 @@ export function PromotionsView() {
                 onChange={(e) => setNote(e.target.value)}
                 className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-xs text-foreground outline-none focus:border-accent"
               />
-            </label>
+            </div>
           </div>
 
-          <div className="mt-3 flex justify-end gap-2">
+          <div className="mt-5 flex justify-end gap-2 border-t border-border pt-3.5">
             <button
               type="button"
               onClick={() => setShowForm(false)}
@@ -330,16 +343,46 @@ export function PromotionsView() {
             </button>
           </div>
         </form>
-      )}
+      </Modal>
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: "all", vi: "Tất cả", en: "All" },
+              { id: "active", vi: "Đang bật", en: "Active" },
+              { id: "paused", vi: "Tạm tắt", en: "Paused" },
+            ] as const
+          ).map((f) => {
+            const active = statusFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setStatusFilter(f.id)}
+                className={`inline-flex h-8 items-center rounded-md px-3 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-foreground text-background"
+                    : "border border-border bg-surface text-subtle hover:bg-surface-hover hover:text-foreground"
+                }`}
+              >
+                {lang === "en" ? f.en : f.vi}
+              </button>
+            );
+          })}
+        </div>
+
+        <TableLayoutPicker layout={promoLayout} />
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-border bg-surface">
         <table
           style={{ width: `${promoLayout.totalWidth + 80}px`, minWidth: "100%" }}
-          className="table-fixed border-collapse text-left text-xs"
+          className="table-fixed border-collapse text-left text-[13px]"
         >
           <TableColGroup layout={promoLayout} trailingActionWidth={80} />
           <thead>
-            <tr className="border-b border-border bg-surface-subtle/60 text-[11px] font-medium text-muted">
+            <tr className="border-b border-border bg-surface-subtle/60 text-xs font-medium text-muted">
               {promoLayout.visibleColumns.map((col) => (
                 <ResizableTh
                   key={col.key}
@@ -347,6 +390,9 @@ export function PromotionsView() {
                   layout={promoLayout}
                   draggingKey={dragCol}
                   onDragKeyChange={setDragCol}
+                  sortable={col.key !== "code"}
+                  sort={sort}
+                  onSort={toggleSort}
                   className="px-3.5 py-2.5"
                 />
               ))}
@@ -360,7 +406,7 @@ export function PromotionsView() {
                   {lang === "en" ? "Loading promotions..." : "Đang tải khuyến mãi..."}
                 </td>
               </tr>
-            ) : promos.length === 0 ? (
+            ) : visiblePromos.length === 0 ? (
               <tr>
                 <td colSpan={promoLayout.visibleColumns.length + 1} className="px-4 py-8 text-center text-muted">
                   {lang === "en"
@@ -369,8 +415,12 @@ export function PromotionsView() {
                 </td>
               </tr>
             ) : (
-              promos.map((p) => (
-                <tr key={p.id} className="hover:bg-surface-hover">
+              visiblePromos.map((p) => (
+                <tr
+                  key={p.id}
+                  onClick={() => openEdit(p)}
+                  className="cursor-pointer transition-colors hover:bg-surface-hover"
+                >
                   {promoLayout.visibleColumns.map((col) => {
                     switch (col.key) {
                       case "name":
@@ -415,7 +465,10 @@ export function PromotionsView() {
                           <td key={col.key} className="whitespace-nowrap px-3.5 py-2.5">
                             <button
                               type="button"
-                              onClick={() => void handleToggle(p)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleToggle(p);
+                              }}
                               className={`inline-flex h-6 items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
                                 p.active
                                   ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
@@ -440,7 +493,10 @@ export function PromotionsView() {
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => openEdit(p)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEdit(p);
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-foreground"
                         title={lang === "en" ? "Edit" : "Sửa"}
                       >
@@ -448,7 +504,10 @@ export function PromotionsView() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(p.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDelete(p);
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                         title={lang === "en" ? "Delete" : "Xoá"}
                       >
@@ -462,6 +521,24 @@ export function PromotionsView() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete != null}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          const id = pendingDelete.id;
+          setPendingDelete(null);
+          await handleDelete(id);
+        }}
+        title={lang === "en" ? "Delete promotion?" : "Xoá khuyến mãi?"}
+        description={
+          lang === "en"
+            ? `Delete "${pendingDelete?.name}"? You can also pause it instead of deleting.`
+            : `Xoá chương trình "${pendingDelete?.name}"? Bạn cũng có thể bấm trạng thái để Tạm tắt thay vì xoá.`
+        }
+        confirmLabel={lang === "en" ? "Delete promotion" : "Xoá khuyến mãi"}
+      />
     </div>
   );
 }

@@ -36,11 +36,15 @@ export interface CreateCashflowInput {
 
 export const listCashflow = (
   entryTypeFilter: "all" | "income" | "expense" = "all",
-  sourceFilter: "all" | "manual" | "sales_order" | "purchase_order" = "all"
+  sourceFilter: "all" | "manual" | "sales_order" | "purchase_order" = "all",
+  dateFrom?: string | null,
+  dateTo?: string | null
 ) =>
   invokeCommand<CashflowResponse>("list_cashflow", {
     entryTypeFilter,
     sourceFilter,
+    dateFrom: dateFrom || null,
+    dateTo: dateTo || null,
   });
 
 export const createCashflowEntry = (input: CreateCashflowInput) =>
