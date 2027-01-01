@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   Calculator,
+  CalendarDays,
   FileSpreadsheet,
   Keyboard,
   Languages,
@@ -159,6 +160,13 @@ export function CommandPalette({
           run: () => onNavigate("calculator", "finance"),
         },
         {
+          id: "nav-calendar",
+          group: "nav",
+          label: lang === "en" ? "Shop Calendar & Schedule" : "Lịch vận hành & Sự kiện",
+          icon: CalendarDays,
+          run: () => onNavigate("calendar", "calendar"),
+        },
+        {
           id: "ws-warehouse",
           group: "workspace",
           label: lang === "en" ? "Warehouse & Stock" : "Xuất / Nhập / Tồn kho",
@@ -178,6 +186,13 @@ export function CommandPalette({
           label: lang === "en" ? "Cashflow & Formulas" : "Quản lý thu chi",
           icon: Wallet,
           run: () => onNavigate("cashflow", "finance"),
+        },
+        {
+          id: "ws-calendar",
+          group: "workspace",
+          label: lang === "en" ? "Shop Calendar" : "Lịch vận hành",
+          icon: CalendarDays,
+          run: () => onNavigate("calendar", "calendar"),
         },
         {
           id: "act-new",

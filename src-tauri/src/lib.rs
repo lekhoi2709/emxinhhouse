@@ -16,6 +16,7 @@ use crate::modules::batches::{
     self, BatchDetail, BatchOverviewRow, BatchSummary, CreateBatchInput, ImportBatch,
     TrackingCode, TrackingCodeInput, UpdateBatchInput,
 };
+use crate::modules::calendar::{self, CalendarEvent, SaveCalendarEventInput};
 use crate::modules::cashflow::{self, CashflowEntry, CashflowResponse, CreateCashflowInput};
 use crate::modules::customers::{self, CustomerSummary, SaveCustomerInput};
 use crate::modules::formulas::{self, ApplyFormulaResultInput, CustomFormula, SaveFormulaInput};
@@ -872,6 +873,53 @@ async fn delete_promotion(id: i64, state: State<'_, AppState>) -> Result<(), App
     promotions::delete_promotion(&pool, id).await
 }
 
+// --- Operational Calendar ---
+
+#[tauri::command]
+async fn list_calendar_events(
+    from_date: Option<String>,
+    to_date: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<CalendarEvent>, AppError> {
+    let pool = active_pool(&state).await?;
+    calendar::list_calendar_events(&pool, from_date.as_deref(), to_date.as_deref()).await
+}
+
+#[tauri::command]
+async fn create_calendar_event(
+    input: SaveCalendarEventInput,
+    state: State<'_, AppState>,
+) -> Result<CalendarEvent, AppError> {
+    let pool = active_pool(&state).await?;
+    calendar::create_calendar_event(&pool, input).await
+}
+
+#[tauri::command]
+async fn update_calendar_event(
+    id: i64,
+    input: SaveCalendarEventInput,
+    state: State<'_, AppState>,
+) -> Result<CalendarEvent, AppError> {
+    let pool = active_pool(&state).await?;
+    calendar::update_calendar_event(&pool, id, input).await
+}
+
+#[tauri::command]
+async fn toggle_calendar_event_done(
+    id: i64,
+    is_done: bool,
+    state: State<'_, AppState>,
+) -> Result<CalendarEvent, AppError> {
+    let pool = active_pool(&state).await?;
+    calendar::toggle_calendar_event_done(&pool, id, is_done).await
+}
+
+#[tauri::command]
+async fn delete_calendar_event(id: i64, state: State<'_, AppState>) -> Result<(), AppError> {
+    let pool = active_pool(&state).await?;
+    calendar::delete_calendar_event(&pool, id).await
+}
+
 // --- App Updates (Tauri v2 Updater) ---
 
 #[tauri::command]
@@ -1021,6 +1069,12 @@ pub fn run() {
             update_promotion,
             toggle_promotion,
             delete_promotion,
+            // Operational calendar
+            list_calendar_events,
+            create_calendar_event,
+            update_calendar_event,
+            toggle_calendar_event_done,
+            delete_calendar_event,
             // App updater
             get_app_version,
             check_for_update,

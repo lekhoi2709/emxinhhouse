@@ -1,5 +1,6 @@
 pub mod attachments;
 pub mod batches;
+pub mod calendar;
 pub mod cashflow;
 pub mod customers;
 pub mod formulas;

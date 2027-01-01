@@ -45,14 +45,20 @@ const CustomersView = lazy(() =>
 const PromotionsView = lazy(() =>
   import("@/features/promotions/PromotionsView").then((m) => ({ default: m.PromotionsView }))
 );
+const CalendarView = lazy(() =>
+  import("@/features/calendar/CalendarView").then((m) => ({ default: m.CalendarView }))
+);
+const preloadSettingsModal = () => import("@/features/settings/SettingsModal");
+const preloadCommandPalette = () => import("@/components/ui/CommandPalette");
+
 const SettingsModal = lazy(() =>
-  import("@/features/settings/SettingsModal").then((m) => ({ default: m.SettingsModal }))
+  preloadSettingsModal().then((m) => ({ default: m.SettingsModal }))
 );
 const CoachMarks = lazy(() =>
   import("@/components/ui/CoachMarks").then((m) => ({ default: m.CoachMarks }))
 );
 const CommandPalette = lazy(() =>
-  import("@/components/ui/CommandPalette").then((m) => ({ default: m.CommandPalette }))
+  preloadCommandPalette().then((m) => ({ default: m.CommandPalette }))
 );
 const ShortcutsModal = lazy(() =>
   import("@/components/ui/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal }))
@@ -76,7 +82,7 @@ const SIDEBAR_WIDTH_KEY = "emxinhhouse-sidebar-width";
 function loadWorkspaceId(): WorkspaceId {
   if (typeof window === "undefined") return "warehouse";
   const v = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
-  if (v === "warehouse" || v === "catalog" || v === "finance") return v;
+  if (v === "warehouse" || v === "catalog" || v === "finance" || v === "calendar") return v;
   return "warehouse";
 }
 
@@ -99,6 +105,7 @@ const WORKSPACE_SECTIONS: Record<WorkspaceId, NavSection[]> = {
   warehouse: ["dashboard", "batches", "inventory", "sales", "imports"],
   catalog: ["products", "promotions", "customers"],
   finance: ["cashflow", "calculator"],
+  calendar: ["calendar"],
 };
 
 export default function App() {
@@ -171,6 +178,26 @@ export default function App() {
 
   useEffect(() => {
     void checkWorkspace();
+    // Warm up Settings & Command Palette chunks on idle so opening them has zero chunk-load delay
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const id = win.requestIdleCallback(
+        () => {
+          void preloadSettingsModal();
+          void preloadCommandPalette();
+        },
+        { timeout: 1500 }
+      );
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => {
+      void preloadSettingsModal();
+      void preloadCommandPalette();
+    }, 900);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -299,6 +326,8 @@ export default function App() {
         return <CustomersView />;
       case "promotions":
         return <PromotionsView />;
+      case "calendar":
+        return <CalendarView onNavigate={handleNavigate} />;
     }
   }
 

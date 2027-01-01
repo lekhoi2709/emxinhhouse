@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import {
   Boxes,
   Calculator,
+  CalendarDays,
   Check,
   ChevronsUpDown,
   FileSpreadsheet,
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 
-export type WorkspaceId = "warehouse" | "catalog" | "finance";
+export type WorkspaceId = "warehouse" | "catalog" | "finance" | "calendar";
 
 export type NavSection =
   | "dashboard"
@@ -31,12 +32,14 @@ export type NavSection =
   | "cashflow"
   | "calculator"
   | "customers"
-  | "promotions";
+  | "promotions"
+  | "calendar";
 
 export const WORKSPACE_DEFAULT_SECTION: Record<WorkspaceId, NavSection> = {
   warehouse: "dashboard",
   catalog: "products",
   finance: "cashflow",
+  calendar: "calendar",
 };
 
 export const SIDEBAR_DEFAULT_WIDTH = 244;
@@ -162,6 +165,15 @@ export function Sidebar({
           : "Thu chi, dòng tiền & công thức",
       icon: Wallet,
     },
+    {
+      id: "calendar",
+      title: lang === "en" ? "Shop Calendar" : "Lịch vận hành",
+      subtitle:
+        lang === "en"
+          ? "Events, promos, holidays & imports"
+          : "Sự kiện, khuyến mãi, ngày lễ & đợt nhập",
+      icon: CalendarDays,
+    },
   ];
 
   const currentWs = workspaces.find((w) => w.id === workspace) ?? workspaces[0];
@@ -235,6 +247,14 @@ export function Sidebar({
         label: lang === "en" ? "Calculator & Formulas" : "Máy tính & Công thức",
         shortcut: "⌘2",
         icon: <Calculator className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
+      },
+    ],
+    calendar: [
+      {
+        id: "calendar",
+        label: lang === "en" ? "Calendar & Schedule" : "Lịch tháng & Lịch trình",
+        shortcut: "⌘1",
+        icon: <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={1.75} />,
       },
     ],
   };
