@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   Calculator,
   Check,
   Copy,
@@ -9,12 +10,14 @@ import {
   Search,
   Send,
   Sparkles,
+  TableProperties,
   Trash2,
 } from "lucide-react";
 import { AlertBanner } from "@/components/ui/AlertBanner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
+import { NavSection, WorkspaceId } from "@/components/ui/Sidebar";
 import { BatchSummary, listBatches } from "@/features/batches/api";
 import {
   applyFormulaResult,
@@ -26,6 +29,11 @@ import {
   listFormulas,
   updateFormula,
 } from "@/features/calculator/api";
+import { BatchFormulasPanel } from "@/features/calculator/BatchFormulasPanel";
+import {
+  EXCEL_FORMULA_SPECS,
+  ExcelFormulaKey,
+} from "@/features/calculator/batchExcelFormulas";
 import { InventoryItem, listInventory } from "@/features/inventory/api";
 import { listOrdersByBatch, PurchaseOrder } from "@/features/purchase-orders/api";
 import { evaluateFormula, extractVariables } from "@/lib/formulaEngine";
@@ -190,8 +198,37 @@ function formatFormulaOutput(value: number, unit: string): string {
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
-export function CalculatorView() {
+interface CalculatorViewProps {
+  onNavigate?: (section: NavSection, workspace?: WorkspaceId) => void;
+}
+
+interface BatchFormulaRoutePayload {
+  key: ExcelFormulaKey | null;
+  returnBatchId?: number | null;
+}
+
+export function CalculatorView({ onNavigate }: CalculatorViewProps = {}) {
   const { lang } = useI18n();
+  const initialRoute = useMemo(() => {
+    const payload = getCached<BatchFormulaRoutePayload | null>(
+      "calculator:open_batch_formula"
+    );
+    if (payload) {
+      setCached("calculator:open_batch_formula", null);
+    }
+    return payload;
+  }, []);
+
+  const [workspaceMode, setWorkspaceMode] = useState<"custom" | "batch_sheet">(
+    initialRoute ? "batch_sheet" : "custom"
+  );
+  const [returnBatchId] = useState<number | null>(
+    initialRoute?.returnBatchId ?? null
+  );
+  const [initialBatchFormulaKey] = useState<ExcelFormulaKey | null>(
+    initialRoute?.key ?? null
+  );
+
   const cachedFormulas = getCached<CustomFormula[]>("formulas");
   const [leftTab, setLeftTab] = useState<"formulas" | "pad">("formulas");
   const [formulas, setFormulas] = useState<CustomFormula[]>(cachedFormulas ?? []);
@@ -559,25 +596,88 @@ export function CalculatorView() {
         title={lang === "en" ? "Calculator & Custom Formulas" : "Máy tính & Công thức tuỳ biến"}
         subtitle={
           lang === "en"
-            ? "Define your own pricing, shipping, or FX formulas and push results directly into SKUs, orders, or cashflow."
-            : "Tự viết công thức định giá, tính ship, tính phí ngoại tệ và áp dụng thẳng vào SKU, đơn hàng hoặc sổ thu chi."
+            ? "Central calculation hub for custom pricing formulas, quick math, and live import-batch Excel column formulas."
+            : "Trung tâm quản lý toàn bộ công thức định giá, máy tính nhanh và công thức tự tính của bảng nhập hàng."
+        }
+        backAction={
+          returnBatchId != null && onNavigate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCached("batches:initial_batch_id", returnBatchId);
+                setCached("batches:initial_orders_mode", "excel");
+                onNavigate("batches", "warehouse");
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>
+                {lang === "en"
+                  ? "Back to import batch Excel sheet"
+                  : "Quay lại bảng Excel đợt nhập hàng"}
+              </span>
+            </button>
+          ) : undefined
         }
         actions={
-          <button
-            type="button"
-            onClick={() => startCreateFormula()}
-            className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
-            <span>{lang === "en" ? "New formula" : "Tạo công thức"}</span>
-          </button>
+          <>
+            <div className="inline-flex h-9 items-center rounded-xl border border-border/90 bg-surface-subtle/90 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode("custom")}
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 font-medium transition-all ${
+                  workspaceMode === "custom"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                <Calculator className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>
+                  {lang === "en" ? "Custom & Pad" : "Công thức & Máy tính"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode("batch_sheet")}
+                className={`inline-flex h-full items-center gap-1.5 rounded-lg px-3 font-medium transition-all ${
+                  workspaceMode === "batch_sheet"
+                    ? "bg-surface text-foreground shadow-2xs ring-1 ring-border/70"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                <TableProperties className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>
+                  {lang === "en"
+                    ? `Batch Sheet (${EXCEL_FORMULA_SPECS.length})`
+                    : `Bảng nhập (${EXCEL_FORMULA_SPECS.length})`}
+                </span>
+              </button>
+            </div>
+
+            {workspaceMode === "custom" && (
+              <button
+                type="button"
+                onClick={() => startCreateFormula()}
+                className="btn-accent inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-medium transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>{lang === "en" ? "New formula" : "Tạo công thức"}</span>
+              </button>
+            )}
+          </>
         }
       />
 
       {error && <AlertBanner tone="error">{error}</AlertBanner>}
       {feedback && <AlertBanner tone="success">{feedback}</AlertBanner>}
 
-      {/* Main 2-column workspace */}
+      {workspaceMode === "batch_sheet" ? (
+        <BatchFormulasPanel
+          initialFormulaKey={initialBatchFormulaKey}
+          onSavedNotice={(msg) => setFeedback(msg)}
+        />
+      ) : (
+      /* Main 2-column workspace */
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* LEFT COLUMN: Saved Formulas + Quick Pad */}
         <div className="space-y-3 lg:col-span-5">
@@ -1372,6 +1472,7 @@ export function CalculatorView() {
           )}
         </div>
       </div>
+      )}
 
       <ConfirmDialog
         open={pendingDeleteFormula != null}
