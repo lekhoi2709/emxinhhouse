@@ -23,9 +23,9 @@
   --border: #ebe0dd;
   --border-strong: #dccbc7;
 
-  /* Text hierarchy */
-  --muted: #7d6d71;
-  --subtle: #504246;
+  /* Text hierarchy (WCAG AA >= 4.8:1 against Warm Pearl & Sidebar) */
+  --muted: #6f5f63;
+  --subtle: #4b3d41;
 
   /* Primary Accent (Default: Velvet Berry) */
   --accent: #964050;

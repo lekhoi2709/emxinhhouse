@@ -134,7 +134,14 @@ export function BatchesView() {
   const [batches, setBatches] = useState<BatchSummary[]>(cachedBatches?.batches ?? []);
   const [overviewRows, setOverviewRows] = useState<BatchOverviewRow[]>(cachedBatches?.overviewRows ?? []);
   const [platformFilter, setPlatformFilter] = useState<string>("all");
-  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(() => {
+    const initial = getCached<number | null>("batches:initial_batch_id");
+    if (initial != null) {
+      setCached("batches:initial_batch_id", null);
+      return initial;
+    }
+    return null;
+  });
   const [batchDetail, setBatchDetail] = useState<BatchDetail | null>(null);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
